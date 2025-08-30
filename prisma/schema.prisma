@@ -1,0 +1,334 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DriverStatus {
+  available
+  on_trip
+  off_duty
+}
+
+enum VehicleStatus {
+  available
+  in_use
+  maintenance
+}
+
+enum TripStatus {
+  planned
+  active
+  completed
+  cancelled
+}
+
+enum UserType {
+  investor
+  customer
+  relative
+}
+
+enum GuestStatus {
+  new
+  messaged
+  boarded
+  confirmed
+}
+
+enum Language {
+  en
+  hi
+  gu
+}
+
+enum NotificationType {
+  trip_assignment
+  schedule_change
+  general
+}
+
+enum NotificationStatus {
+  pending
+  sent
+  read
+}
+
+enum BookingStatus {
+  pending
+  confirmed
+  cancelled
+}
+
+enum UserRole {
+  admin
+  operator
+  driver
+  viewer
+}
+
+enum MessageStatus {
+  pending
+  sent
+  delivered
+  failed
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole @default(operator)
+  active    Boolean  @default(true)
+  lastLogin DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  createdTrips      Trip[]       @relation("TripCreatedBy")
+  processedBookings Booking[]    @relation("BookingProcessedBy")
+  sentMessages      MessageLog[] @relation("MessageSentBy")
+}
+
+model Driver {
+  id                String       @id @default(cuid())
+  name              String
+  phone             String       @unique
+  defaultBusType    String?
+  defaultCarType    String?
+  available         Boolean      @default(true)
+  status            DriverStatus @default(available)
+  currentLocation   String?
+  rating            Float?
+  checkInTime       DateTime?
+  checkOutTime      DateTime?
+  workHours         Float?       @default(0)
+  lastActiveTime    DateTime?
+  emergencyContact  String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  
+  buses             Bus[]
+  cars              Car[]
+  notifications     Notification[]
+}
+
+model Pickup {
+  id        String   @id @default(cuid())
+  label     String
+  mapUrl    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  guests       Guest[]
+  bookings     Booking[]
+  tripPickups  TripPickup[]
+}
+
+model Bus {
+  id                  String        @id @default(cuid())
+  type                String
+  seats               Int
+  number              String?
+  available           Boolean       @default(true)
+  status              VehicleStatus @default(available)
+  location            String?
+  maintenanceDate     DateTime?
+  fuelType            String        @default("petrol")
+  insuranceExpiry     DateTime?
+  registrationExpiry  DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  
+  driverId   String?
+  driver     Driver?       @relation(fields: [driverId], references: [id])
+  
+  guests     Guest[]
+  trips      TripBus[]
+  bookings   Booking[]
+}
+
+model Car {
+  id                  String        @id @default(cuid())
+  type                String
+  seats               Int
+  number              String?
+  available           Boolean       @default(true)
+  status              VehicleStatus @default(available)
+  location            String?
+  model               String?
+  year                Int?
+  maintenanceDate     DateTime?
+  fuelType            String        @default("petrol")
+  insuranceExpiry     DateTime?
+  registrationExpiry  DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  
+  driverId   String?
+  driver     Driver?       @relation(fields: [driverId], references: [id])
+  
+  guests     Guest[]
+  trips      TripCar[]
+  bookings   Booking[]
+}
+
+model Trip {
+  id           String      @id @default(cuid())
+  name         String
+  date         DateTime
+  depart       DateTime
+  returnTime   DateTime?
+  status       TripStatus  @default(planned)
+  guestCount   Int?
+  destination  String?
+  route        String?
+  maxCapacity  Int?
+  createdById  String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  
+  createdBy    User?       @relation("TripCreatedBy", fields: [createdById], references: [id])
+  buses        TripBus[]
+  cars         TripCar[]
+  pickups      TripPickup[]
+  bookings     Booking[]
+}
+
+model TripBus {
+  id     String @id @default(cuid())
+  tripId String
+  busId  String
+  
+  trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  bus    Bus    @relation(fields: [busId], references: [id], onDelete: Cascade)
+  
+  @@unique([tripId, busId])
+}
+
+model TripCar {
+  id     String @id @default(cuid())
+  tripId String
+  carId  String
+  
+  trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  car    Car    @relation(fields: [carId], references: [id], onDelete: Cascade)
+  
+  @@unique([tripId, carId])
+}
+
+model TripPickup {
+  id       String @id @default(cuid())
+  tripId   String
+  pickupId String
+  
+  trip     Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  pickup   Pickup @relation(fields: [pickupId], references: [id], onDelete: Cascade)
+  
+  @@unique([tripId, pickupId])
+}
+
+model Guest {
+  id              String      @id @default(cuid())
+  name            String
+  phone           String      @unique
+  lang            Language
+  userType        UserType?
+  qr              String?
+  status          GuestStatus @default(new)
+  bookingDate     DateTime?
+  specialRequests String?
+  emergencyContact String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  assignedBusId   String?
+  assignedBus     Bus?        @relation(fields: [assignedBusId], references: [id])
+  
+  assignedCarId   String?
+  assignedCar     Car?        @relation(fields: [assignedCarId], references: [id])
+  
+  pickupId        String?
+  pickup          Pickup?     @relation(fields: [pickupId], references: [id])
+  
+  bookings        Booking[]
+  receivedMessages MessageLog[]
+}
+
+model Template {
+  id        String       @id @default(cuid())
+  key       String       @unique
+  name      String
+  language  String
+  body      String
+  variables String[]
+  status    String       @default("active")
+  category  String       @default("general")
+  isActive  Boolean      @default(true)
+  lastUsed  DateTime?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  
+  messages  MessageLog[]
+}
+
+model Notification {
+  id        String             @id @default(cuid())
+  driverId  String
+  message   String
+  type      NotificationType
+  status    NotificationStatus @default(pending)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  
+  driver    Driver             @relation(fields: [driverId], references: [id], onDelete: Cascade)
+}
+
+model Booking {
+  id                 String        @id @default(cuid())
+  guestId            String
+  tripId             String
+  busId              String?
+  carId              String?
+  pickupId           String
+  status             BookingStatus @default(pending)
+  cancellationReason String?
+  processedById      String?
+  createdAt          DateTime      @default(now())
+  confirmedAt        DateTime?
+  cancelledAt        DateTime?
+  updatedAt          DateTime      @updatedAt
+  
+  guest              Guest         @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  trip               Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  bus                Bus?          @relation(fields: [busId], references: [id])
+  car                Car?          @relation(fields: [carId], references: [id])
+  pickup             Pickup        @relation(fields: [pickupId], references: [id])
+  processedBy        User?         @relation("BookingProcessedBy", fields: [processedById], references: [id])
+}
+
+model MessageLog {
+  id          String        @id @default(cuid())
+  guestId     String
+  templateId  String?
+  content     String
+  status      MessageStatus @default(pending)
+  sentById    String?
+  deliveredAt DateTime?
+  errorMessage String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  guest       Guest         @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  template    Template?     @relation(fields: [templateId], references: [id])
+  sentBy      User?         @relation("MessageSentBy", fields: [sentById], references: [id])
+}

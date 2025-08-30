@@ -1,0 +1,471 @@
+{
+    "project": {
+      "name": "1XL Transport Ops (Private Chauffeur Scheduling)",
+      "context": "Private transport scheduling for 1XL (relatives, investors, friends) with admin-driven quick bookings and WhatsApp notifications.",
+      "stack": {
+        "db": "PostgreSQL + Prisma",
+        "api": "Express.js (port 3001)",
+        "frontend": "React + MUI (port 5178)"
+      }
+    },
+    "database": {
+      "enums": [
+        { "DriverStatus": ["available", "on_trip", "off_duty"] },
+        { "VehicleStatus": ["available", "in_use", "maintenance"] },
+        { "TripStatus": ["planned", "active", "completed", "cancelled"] },
+        { "UserType": ["investor", "customer", "relative"] },
+        { "GuestStatus": ["new", "messaged", "boarded", "confirmed"] },
+        { "Language": ["en", "hi", "gu"] },
+        { "NotificationType": ["trip_assignment", "schedule_change", "general"] },
+        { "NotificationStatus": ["pending", "sent", "read"] },
+        { "BookingStatus": ["pending", "confirmed", "cancelled"] },
+        { "UserRole": ["admin", "operator", "driver", "viewer"] },
+        { "MessageStatus": ["pending", "sent", "delivered", "failed"] }
+      ],
+      "models": {
+        "User": {
+          "id": "String@cuid() [PK]",
+          "email": "String@unique",
+          "password": "String",
+          "name": "String",
+          "role": "UserRole@default(operator)",
+          "active": "Boolean@default(true)",
+          "lastLogin": "DateTime?",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "relations": {
+            "createdTrips": "Trip[] @relation(TripCreatedBy)",
+            "processedBookings": "Booking[] @relation(BookingProcessedBy)",
+            "sentMessages": "MessageLog[] @relation(MessageSentBy)"
+          }
+        },
+        "Driver": {
+          "id": "String@cuid() [PK]",
+          "name": "String",
+          "phone": "String@unique",
+          "defaultBusType": "String?",
+          "defaultCarType": "String?",
+          "available": "Boolean@default(true)",
+          "status": "DriverStatus@default(available)",
+          "currentLocation": "String?",
+          "rating": "Float?",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "NEW": {
+            "checkInTime": "DateTime?",
+            "checkOutTime": "DateTime?",
+            "workHours": "Float?@default(0)",
+            "lastActiveTime": "DateTime?",
+            "emergencyContact": "String?"
+          },
+          "relations": {
+            "buses": "Bus[]",
+            "cars": "Car[]",
+            "notifications": "Notification[]"
+          }
+        },
+        "Pickup": {
+          "id": "String@cuid() [PK]",
+          "label": "String",
+          "mapUrl": "String",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "relations": {
+            "guests": "Guest[]",
+            "bookings": "Booking[]",
+            "tripPickups": "TripPickup[]"
+          }
+        },
+        "Bus": {
+          "id": "String@cuid() [PK]",
+          "type": "String",
+          "seats": "Int",
+          "number": "String?",
+          "available": "Boolean@default(true)",
+          "status": "VehicleStatus@default(available)",
+          "location": "String?",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "NEW": {
+            "maintenanceDate": "DateTime?",
+            "fuelType": "String@default(\"petrol\")",
+            "insuranceExpiry": "DateTime?",
+            "registrationExpiry": "DateTime?"
+          },
+          "relations": {
+            "driverId": "String?",
+            "driver": "Driver? @relation(fields:[driverId], references:[id])",
+            "guests": "Guest[]",
+            "trips": "TripBus[]",
+            "bookings": "Booking[]"
+          }
+        },
+        "Car": {
+          "id": "String@cuid() [PK]",
+          "type": "String",
+          "seats": "Int",
+          "number": "String?",
+          "available": "Boolean@default(true)",
+          "status": "VehicleStatus@default(available)",
+          "location": "String?",
+          "model": "String?",
+          "year": "Int?",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "NEW": {
+            "maintenanceDate": "DateTime?",
+            "fuelType": "String@default(\"petrol\")",
+            "insuranceExpiry": "DateTime?",
+            "registrationExpiry": "DateTime?"
+          },
+          "relations": {
+            "driverId": "String?",
+            "driver": "Driver? @relation(fields:[driverId], references:[id])",
+            "guests": "Guest[]",
+            "trips": "TripCar[]",
+            "bookings": "Booking[]"
+          }
+        },
+        "Trip": {
+          "id": "String@cuid() [PK]",
+          "name": "String",
+          "date": "DateTime",
+          "depart": "DateTime",
+          "returnTime": "DateTime?",
+          "status": "TripStatus@default(planned)",
+          "guestCount": "Int?",
+          "destination": "String?",
+          "route": "String?",
+          "maxCapacity": "Int?",
+          "createdById": "String?",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "relations": {
+            "createdBy": "User? @relation(TripCreatedBy, fields:[createdById], references:[id])",
+            "buses": "TripBus[]",
+            "cars": "TripCar[]",
+            "pickups": "TripPickup[]",
+            "bookings": "Booking[]"
+          }
+        },
+        "TripBus": {
+          "id": "String@cuid() [PK]",
+          "tripId": "String",
+          "busId": "String",
+          "unique": ["tripId", "busId"],
+          "relations": {
+            "trip": "Trip @relation(fields:[tripId], references:[id], onDelete: Cascade)",
+            "bus": "Bus @relation(fields:[busId], references:[id], onDelete: Cascade)"
+          }
+        },
+        "TripCar": {
+          "id": "String@cuid() [PK]",
+          "tripId": "String",
+          "carId": "String",
+          "unique": ["tripId", "carId"],
+          "relations": {
+            "trip": "Trip @relation(fields:[tripId], references:[id], onDelete: Cascade)",
+            "car": "Car @relation(fields:[carId], references:[id], onDelete: Cascade)"
+          }
+        },
+        "TripPickup": {
+          "id": "String@cuid() [PK]",
+          "tripId": "String",
+          "pickupId": "String",
+          "unique": ["tripId", "pickupId"],
+          "relations": {
+            "trip": "Trip @relation(fields:[tripId], references:[id], onDelete: Cascade)",
+            "pickup": "Pickup @relation(fields:[pickupId], references:[id], onDelete: Cascade)"
+          }
+        },
+        "Guest": {
+          "id": "String@cuid() [PK]",
+          "name": "String",
+          "phone": "String@unique",
+          "lang": "Language",
+          "userType": "UserType?",
+          "qr": "String?",
+          "status": "GuestStatus@default(new)",
+          "bookingDate": "DateTime?",
+          "specialRequests": "String?",
+          "emergencyContact": "String?",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "relations": {
+            "assignedBusId": "String?",
+            "assignedBus": "Bus? @relation(fields:[assignedBusId], references:[id])",
+            "assignedCarId": "String?",
+            "assignedCar": "Car? @relation(fields:[assignedCarId], references:[id])",
+            "pickupId": "String?",
+            "pickup": "Pickup? @relation(fields:[pickupId], references:[id])",
+            "bookings": "Booking[]",
+            "receivedMessages": "MessageLog[]"
+          }
+        },
+        "Template": {
+          "id": "String@cuid() [PK]",
+          "key": "String@unique",
+          "name": "String",
+          "language": "String",
+          "body": "String",
+          "variables": "String[]",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "NEW": {
+            "status": "String@default(\"active\")",
+            "category": "String@default(\"general\")",
+            "isActive": "Boolean@default(true)",
+            "lastUsed": "DateTime?"
+          },
+          "relations": {
+            "messages": "MessageLog[]"
+          }
+        },
+        "Notification": {
+          "id": "String@cuid() [PK]",
+          "driverId": "String",
+          "message": "String",
+          "type": "NotificationType",
+          "status": "NotificationStatus@default(pending)",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "relations": {
+            "driver": "Driver @relation(fields:[driverId], references:[id], onDelete: Cascade)"
+          }
+        },
+        "Booking": {
+          "id": "String@cuid() [PK]",
+          "guestId": "String",
+          "tripId": "String",
+          "busId": "String?",
+          "carId": "String?",
+          "pickupId": "String",
+          "status": "BookingStatus@default(pending)",
+          "cancellationReason": "String?",
+          "processedById": "String?",
+          "createdAt": "DateTime@default(now())",
+          "confirmedAt": "DateTime?",
+          "cancelledAt": "DateTime?",
+          "updatedAt": "DateTime@updatedAt",
+          "relations": {
+            "guest": "Guest @relation(fields:[guestId], references:[id], onDelete: Cascade)",
+            "trip": "Trip @relation(fields:[tripId], references:[id], onDelete: Cascade)",
+            "bus": "Bus? @relation(fields:[busId], references:[id])",
+            "car": "Car? @relation(fields:[carId], references:[id])",
+            "pickup": "Pickup @relation(fields:[pickupId], references:[id])",
+            "processedBy": "User? @relation(BookingProcessedBy, fields:[processedById], references:[id])"
+          }
+        },
+        "MessageLog": {
+          "id": "String@cuid() [PK]",
+          "guestId": "String",
+          "templateId": "String?",
+          "content": "String",
+          "status": "MessageStatus@default(pending)",
+          "sentById": "String?",
+          "deliveredAt": "DateTime?",
+          "errorMessage": "String?",
+          "createdAt": "DateTime@default(now())",
+          "updatedAt": "DateTime@updatedAt",
+          "relations": {
+            "guest": "Guest @relation(fields:[guestId], references:[id], onDelete: Cascade)",
+            "template": "Template? @relation(fields:[templateId], references:[id])",
+            "sentBy": "User? @relation(MessageSentBy, fields:[sentById], references:[id])"
+          }
+        }
+      },
+      "migration_plan": [
+        "ALTER TABLE Driver ADD COLUMN checkInTime TIMESTAMP NULL, checkOutTime TIMESTAMP NULL, workHours DOUBLE PRECISION DEFAULT 0, lastActiveTime TIMESTAMP NULL, emergencyContact TEXT NULL;",
+        "ALTER TABLE Bus ADD COLUMN maintenanceDate TIMESTAMP NULL, fuelType TEXT NOT NULL DEFAULT 'petrol', insuranceExpiry TIMESTAMP NULL, registrationExpiry TIMESTAMP NULL;",
+        "ALTER TABLE Car ADD COLUMN maintenanceDate TIMESTAMP NULL, fuelType TEXT NOT NULL DEFAULT 'petrol', insuranceExpiry TIMESTAMP NULL, registrationExpiry TIMESTAMP NULL;",
+        "ALTER TABLE Template ADD COLUMN status TEXT NOT NULL DEFAULT 'active', category TEXT NOT NULL DEFAULT 'general', isActive BOOLEAN NOT NULL DEFAULT true, lastUsed TIMESTAMP NULL;"
+      ]
+    },
+    "api": {
+      "base": "/api",
+      "contracts": {
+        "templates": [
+          {
+            "method": "GET",
+            "path": "/templates",
+            "query": { "q?": "string", "active?": "boolean" },
+            "response": { "items": "Template[]" }
+          },
+          {
+            "method": "POST",
+            "path": "/templates",
+            "body": { "key": "string", "name": "string", "language": "string", "body": "string", "variables": "string[]", "category?": "string", "status?": "string", "isActive?": "boolean" },
+            "response": { "item": "Template" }
+          },
+          {
+            "method": "PUT",
+            "path": "/templates/:id",
+            "body": "Partial<Template>",
+            "response": { "item": "Template" }
+          },
+          { "method": "DELETE", "path": "/templates/:id", "response": { "ok": "boolean" } },
+          {
+            "method": "POST",
+            "path": "/templates/preview",
+            "body": { "templateKey?": "string", "templateId?": "string", "variables": "Record<string,string|number>" },
+            "response": { "preview": "string" }
+          }
+        ],
+        "messages": [
+          {
+            "method": "POST",
+            "path": "/messages/preview",
+            "body": { "guestId": "string", "templateKey?": "string", "templateId?": "string", "variables?": "Record<string,string|number>" },
+            "response": { "preview": "string", "guest": "Guest" }
+          },
+          {
+            "method": "POST",
+            "path": "/messages/send",
+            "body": { "guestId": "string", "channel": "whatsapp", "templateKey?": "string", "templateId?": "string", "variables?": "Record<string,string|number>" },
+            "response": { "messageLog": "MessageLog" },
+            "notes": "Implements provider adapter (Meta/Twilio/Gupshup). Persists MessageLog with status."
+          },
+          {
+            "method": "GET",
+            "path": "/messages",
+            "query": { "guestId?": "string", "status?": "MessageStatus" },
+            "response": { "items": "MessageLog[]" }
+          }
+        ],
+        "notifications": [
+          { "method": "GET", "path": "/notifications", "response": { "items": "Notification[]" } },
+          { "method": "POST", "path": "/notifications", "body": { "driverId": "string", "message": "string", "type": "NotificationType" }, "response": { "item": "Notification" } },
+          { "method": "PUT", "path": "/notifications/:id", "body": { "status": "NotificationStatus" }, "response": { "item": "Notification" } }
+        ],
+        "drivers": [
+          { "method": "GET", "path": "/drivers", "response": { "items": "Driver[]" } },
+          { "method": "PUT", "path": "/drivers/:id", "body": "Partial<Driver>", "response": { "item": "Driver" } },
+          { "method": "POST", "path": "/drivers/checkin", "body": { "driverId": "string" }, "response": { "item": "Driver" } },
+          { "method": "POST", "path": "/drivers/checkout", "body": { "driverId": "string" }, "response": { "item": "Driver" } },
+          { "method": "GET", "path": "/drivers/stream", "response": "text/event-stream", "notes": "SSE push: {driverId,status,lastActiveTime}" }
+        ],
+        "guests": [
+          { "method": "GET", "path": "/guests", "query": { "q?": "string", "status?": "GuestStatus", "lang?": "Language", "userType?": "UserType" }, "response": { "items": "Guest[]" } },
+          { "method": "POST", "path": "/guests", "body": { "name": "string", "phone": "string", "lang": "Language", "userType?": "UserType", "pickupId?": "string" }, "response": { "item": "Guest" } },
+          { "method": "PUT", "path": "/guests/:id", "body": "Partial<Guest>", "response": { "item": "Guest" } },
+          { "method": "POST", "path": "/guests/bulk-import", "body": { "rows": "Array<Record<string, string>>" }, "response": { "inserted": "number", "failed": "number", "errors": "Array<{row:number,error:string}>" } }
+        ],
+        "vehicles": [
+          { "method": "GET", "path": "/cars", "response": { "items": "Car[]" } },
+          { "method": "GET", "path": "/buses", "response": { "items": "Bus[]" } },
+          { "method": "PUT", "path": "/cars/:id", "body": "Partial<Car>", "response": { "item": "Car" } },
+          { "method": "PUT", "path": "/buses/:id", "body": "Partial<Bus>", "response": { "item": "Bus" } }
+        ],
+        "trips": [
+          { "method": "GET", "path": "/trips", "response": { "items": "Trip[]" } },
+          {
+            "method": "POST",
+            "path": "/trips",
+            "body": { "name": "string", "date": "DateTime", "depart": "DateTime", "returnTime?": "DateTime", "destination?": "string", "route?": "string", "maxCapacity?": "number", "busIds?": "string[]", "carIds?": "string[]", "pickupIds?": "string[]" },
+            "response": { "item": "Trip" }
+          },
+          { "method": "PUT", "path": "/trips/:id", "body": "Partial<Trip> & { busIds?: string[]; carIds?: string[]; pickupIds?: string[] }", "response": { "item": "Trip" } },
+          { "method": "DELETE", "path": "/trips/:id", "response": { "ok": "boolean" } }
+        ],
+        "pickups": [
+          { "method": "GET", "path": "/pickups", "response": { "items": "Pickup[]" } },
+          { "method": "POST", "path": "/pickups", "body": { "label": "string", "mapUrl": "string" }, "response": { "item": "Pickup" } },
+          { "method": "PUT", "path": "/pickups/:id", "body": "Partial<Pickup>", "response": { "item": "Pickup" } },
+          { "method": "DELETE", "path": "/pickups/:id", "response": { "ok": "boolean" } }
+        ],
+        "quick_booking": [
+          {
+            "method": "GET",
+            "path": "/quickbooking/options",
+            "response": { "drivers": "Driver[]", "cars": "Car[]", "buses": "Bus[]", "pickups": "Pickup[]", "trips": "Trip[]" }
+          },
+          {
+            "method": "POST",
+            "path": "/quickbooking/assign",
+            "body": { "guestId": "string", "tripId": "string", "pickupId": "string", "driverId": "string", "carId?": "string", "busId?": "string", "sendMessage?": "boolean", "messageTemplateKey?": "string", "variables?": "Record<string,string>" },
+            "response": { "booking": "Booking", "messageLog?": "MessageLog" },
+            "notes": "Creates Booking, attaches assets; optionally sends WhatsApp using provided template and variables."
+          }
+        ]
+      },
+      "errors": {
+        "shape": { "error": { "code": "string", "message": "string", "details?": "any" } },
+        "common_codes": [
+          "VALIDATION_ERROR",
+          "NOT_FOUND",
+          "CONFLICT",
+          "RATE_LIMITED",
+          "PROVIDER_ERROR",
+          "INTERNAL_ERROR"
+        ]
+      }
+    },
+    "seeds": {
+      "templates": [
+        {
+          "key": "driver_assignment",
+          "name": "Driver Assignment",
+          "language": "en",
+          "body": "Hi {{driver_name}}! You have been assigned {{vehicle_type}} #{{vehicle_number}} for {{trip_name}} at {{departure_time}}. Pickup: {{pickup_location}}.",
+          "variables": ["driver_name", "vehicle_type", "vehicle_number", "trip_name", "departure_time", "pickup_location"],
+          "category": "assignment",
+          "status": "active",
+          "isActive": true
+        },
+        {
+          "key": "trip_reminder",
+          "name": "Trip Reminder",
+          "language": "en",
+          "body": "Reminder: Your trip {{trip_name}} is in 30 minutes. Please be at {{pickup_location}} by {{departure_time}}.",
+          "variables": ["trip_name", "pickup_location", "departure_time"],
+          "category": "reminder",
+          "status": "active",
+          "isActive": true
+        }
+      ],
+      "notifications": [
+        {
+          "driverId": "seed-driver-1",
+          "message": "New trip assignment for tomorrow morning",
+          "type": "trip_assignment",
+          "status": "pending"
+        }
+      ]
+    },
+    "ops": {
+      "realtime": {
+        "sse": {
+          "endpoint": "/api/drivers/stream",
+          "event_shape": { "driverId": "string", "status": "DriverStatus", "lastActiveTime": "DateTime" }
+        }
+      },
+      "whatsapp": {
+        "provider": "pluggable",
+        "env": [
+          "WHATSAPP_PROVIDER=meta|twilio|gupshup",
+          "WHATSAPP_API_BASE=https://...",
+          "WHATSAPP_API_KEY=***",
+          "WHATSAPP_SENDER=+9715XXXXXXXX"
+        ],
+        "send_logic": "Template render -> POST provider -> map provider status to MessageLog.status (sent|delivered|failed); persist errorMessage if any."
+      }
+    },
+    "ui_bindings": {
+      "replace_mock_store_on": ["Drivers.tsx", "Templates.tsx", "Guests.tsx"],
+      "pages": {
+        "Drivers.tsx": ["GET /drivers", "POST /drivers/checkin", "POST /drivers/checkout", "PUT /drivers/:id", "SSE /drivers/stream"],
+        "Templates.tsx": ["GET/POST/PUT/DELETE /templates", "POST /templates/preview", "GET /messages?templateId=... (analytics)"],
+        "Guests.tsx": ["GET/POST/PUT /guests", "POST /guests/bulk-import", "GET /messages?guestId=..."],
+        "Vehicles.tsx": ["GET/PUT /cars", "GET/PUT /buses"],
+        "QuickBooking.tsx": ["GET /quickbooking/options", "POST /quickbooking/assign", "POST /messages/preview", "POST /messages/send"]
+      }
+    },
+    "acceptance": {
+      "quick_booking_page": "Displays DB-backed options (drivers/cars/buses/pickups/trips) and creates a Booking.",
+      "crud": "All templates/guests/drivers/vehicles/trips/pickups support full CRUD.",
+      "messages": "Preview + send WhatsApp; MessageLog persisted with status.",
+      "realtime": "Driver status visible without refresh (SSE).",
+      "dubai_context": "Seed data and formatting aligned with UAE context."
+    }
+  }
+  
