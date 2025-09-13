@@ -24,7 +24,7 @@ const Vehicles: React.FC = () => {
 		loadData();
 	}, [loadData]);
 	const [type, setType] = React.useState('');
-	const [seats, setSeats] = React.useState('');
+	const [seats, setSeats] = React.useState(4);
 	const [number, setNumber] = React.useState('');
 	const [location, setLocation] = React.useState<LocationData | null>(null);
 
@@ -34,7 +34,7 @@ const Vehicles: React.FC = () => {
 	
 	const [editForm, setEditForm] = React.useState({
 		type: '',
-		seats: '',
+		seats: 4,
 		number: '',
 		location: null as LocationData | null,
 		status: 'available',
@@ -117,6 +117,16 @@ const Vehicles: React.FC = () => {
 			)
 		},
 		{ field: 'type', headerName: 'Type', width: 120 },
+		{ 
+			field: 'seats', 
+			headerName: 'Seats', 
+			width: 80,
+			renderCell: (params) => (
+				<Typography variant="body2" sx={{ fontWeight: 600 }}>
+					{params.value} 👥
+				</Typography>
+			)
+		},
 		{ 
 			field: 'status', 
 			headerName: 'Status', 
@@ -207,7 +217,7 @@ const Vehicles: React.FC = () => {
 		try {
 			await addCar({ 
 				type, 
-				seats: 0, // Using 0 since seats is required in Car model but not used in UI
+				seats,
 				number,
 				available: true,
 				status: 'available',
@@ -215,6 +225,7 @@ const Vehicles: React.FC = () => {
 			});
 			setNumber('');
 			setType('');
+			setSeats(4); // Reset to default
 			setLocation(null);
 		} catch (error) {
 			console.error('Failed to add vehicle:', error);
@@ -302,6 +313,19 @@ const Vehicles: React.FC = () => {
 							placeholder="e.g., Rolls Royce, Bentley, Mercedes"
 							sx={{ minWidth: 200 }}
 						/>
+						<TextField 
+							label="Seats" 
+							select
+							value={seats} 
+							onChange={(e) => setSeats(Number(e.target.value))}
+							sx={{ minWidth: 100 }}
+						>
+							{[2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+								<MenuItem key={num} value={num}>
+									{num}
+								</MenuItem>
+							))}
+						</TextField>
 						<LocationAutocomplete
 							label="Current Location"
 							value={location}
@@ -388,6 +412,19 @@ const Vehicles: React.FC = () => {
 								onChange={(e) => setEditForm(prev => ({...prev, type: e.target.value}))}
 								placeholder="e.g., Rolls Royce, Bentley, Mercedes"
 							/>
+							<TextField 
+								select
+								label="Seats" 
+								value={editForm.seats} 
+								onChange={(e) => setEditForm(prev => ({...prev, seats: Number(e.target.value)}))}
+								sx={{ minWidth: 120 }}
+							>
+								{[2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+									<MenuItem key={num} value={num}>
+										{num}
+									</MenuItem>
+								))}
+							</TextField>
 						</Stack>
 						<LocationAutocomplete
 							fullWidth

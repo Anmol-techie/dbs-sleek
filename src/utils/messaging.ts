@@ -1,4 +1,5 @@
 // WhatsApp and SMS messaging utilities for Dubai operations
+import { apiClient } from '../api/client';
 
 export const formatPhoneForWhatsApp = (phone: string): string => {
 	// Remove all non-numeric characters
@@ -22,18 +23,48 @@ export const formatPhoneForWhatsApp = (phone: string): string => {
 	return cleaned;
 };
 
-export const sendWhatsAppMessage = (phone: string, message: string): void => {
+export const sendWhatsAppMessage = async (phone: string, message: string, guestId?: string, driverId?: string): Promise<void> => {
 	const formattedPhone = formatPhoneForWhatsApp(phone);
 	const encodedMessage = encodeURIComponent(message);
 	const whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodedMessage}`;
+	
+	// Save message to database
+	try {
+		await apiClient.messages.create({
+			content: message,
+			type: 'whatsapp',
+			status: 'sent',
+			guestId: guestId || null,
+			driverId: driverId || null,
+			phone: formattedPhone,
+			createdAt: new Date().toISOString()
+		});
+	} catch (error) {
+		console.error('Failed to save WhatsApp message to database:', error);
+	}
 	
 	// Open WhatsApp in a new window/tab
 	window.open(whatsappUrl, '_blank');
 };
 
-export const sendSMSMessage = (phone: string, message: string): void => {
+export const sendSMSMessage = async (phone: string, message: string, guestId?: string, driverId?: string): Promise<void> => {
 	const formattedPhone = formatPhoneForWhatsApp(phone);
 	const encodedMessage = encodeURIComponent(message);
+	
+	// Save message to database
+	try {
+		await apiClient.messages.create({
+			content: message,
+			type: 'sms',
+			status: 'sent',
+			guestId: guestId || null,
+			driverId: driverId || null,
+			phone: formattedPhone,
+			createdAt: new Date().toISOString()
+		});
+	} catch (error) {
+		console.error('Failed to save SMS message to database:', error);
+	}
 	
 	// Try to use the SMS protocol first (works on mobile devices)
 	const smsUrl = `sms:+${formattedPhone}?body=${encodedMessage}`;

@@ -16,7 +16,7 @@ export type Driver = {
 	id: string; 
 	name: string; 
 	phone: string; 
- 
+	defaultBusType?: string; 
 	defaultCarType?: string;
 	available?: boolean;
 	status?: DriverStatus;
@@ -26,6 +26,16 @@ export type Driver = {
 
 export type Pickup = { id: string; label: string; mapUrl: string };
 
+export type Bus = { 
+	id: string; 
+	type: string; 
+	seats: number; 
+	driverId?: string | null; 
+	number?: string;
+	available?: boolean;
+	status?: VehicleStatus;
+	location?: string;
+};
 
 export type Car = {
 	id: string;
@@ -47,6 +57,7 @@ export type Trip = {
 	depart: string; 
 	returnTime?: string; 
 	pickupIds: string[]; 
+	busIds: string[];
 	status?: TripStatus;
 	guestCount?: number;
 };
@@ -57,6 +68,7 @@ export type Guest = {
 	phone: string; 
 	lang: Language; 
 	userType?: UserType;
+	assignedBusId?: string | null; 
 	assignedCarId?: string | null;
 	pickupId?: string | null; 
 	qr?: string; 
@@ -80,6 +92,7 @@ export type Booking = {
 	id: string;
 	guestId: string;
 	tripId: string;
+	busId?: string;
 	pickupId: string;
 	status: BookingStatus;
 	createdAt: string;
@@ -89,6 +102,7 @@ export type Booking = {
 type State = {
 	drivers: Driver[];
 	pickups: Pickup[];
+	buses: Bus[];
 	cars?: Car[];
 	trips: Trip[];
 	guests: Guest[];
@@ -104,22 +118,25 @@ type State = {
 	
 	addDriver: (d: Omit<Driver, 'id'>) => Promise<Driver>;
 	updateDriver: (id: string, updates: Partial<Driver>) => Promise<void>;
+	deleteDriver: (id: string) => Promise<void>;
 	searchDrivers: (q: string) => Promise<Driver[]>;
 	getAvailableDrivers: () => Driver[];
+	
+	addBus: (b: Omit<Bus, 'id'>) => Promise<Bus>;
+	updateBus: (id: string, updates: Partial<Bus>) => Promise<void>;
+	deleteBus: (id: string) => Promise<void>;
+	getAvailableBuses: () => Bus[];
 	
 	addCar?: (c: Omit<Car, 'id'>) => Promise<Car>;
 	updateCar?: (id: string, updates: Partial<Car>) => Promise<void>;
 	deleteCar?: (id: string) => Promise<void>;
 	getAvailableCars?: () => Car[];
 	
-	addPickup: (p: Omit<Pickup, 'id'>) => Promise<Pickup>;
-	
 	addTrip: (t: Omit<Trip, 'id'>) => Promise<Trip>;
 	updateTrip: (id: string, updates: Partial<Trip>) => Promise<void>;
 	
 	addGuest: (g: Omit<Guest, 'id'>) => Promise<Guest>;
 	updateGuest: (id: string, updates: Partial<Guest>) => Promise<void>;
-	deleteGuest: (id: string) => Promise<void>;
 	
 	createBooking: (b: Omit<Booking, 'id' | 'createdAt'>) => Promise<Booking>;
 	confirmBooking: (bookingId: string) => Promise<void>;
@@ -133,6 +150,7 @@ type State = {
 export const useStore = create<State>((set, get) => ({
 	drivers: [],
 	pickups: [],
+	buses: [],
 	cars: [],
 	trips: [],
 	guests: [],
@@ -144,10 +162,9 @@ export const useStore = create<State>((set, get) => ({
 	loadData: async () => {
 		set({ loading: true });
 		try {
-			const [driversRes, pickupsRes, busesRes, carsRes, tripsRes, guestsRes, notificationsRes, bookingsRes] = await Promise.all([
+			const [driversRes, pickupsRes, carsRes, tripsRes, guestsRes, notificationsRes, bookingsRes] = await Promise.all([
 				apiClient.drivers.getAll(),
 				apiClient.pickups.getAll(),
-				apiClient.vehicles.getBuses(),
 				apiClient.vehicles.getCars(),
 				apiClient.trips.getAll(),
 				apiClient.guests.getAll(),
@@ -155,55 +172,49 @@ export const useStore = create<State>((set, get) => ({
 				apiClient.bookings.getAll()
 			]);
 
-			// Gracefully handle any failed calls without aborting all
-			const getSafe = <T,>(res: any, fallback: T): T => (res && res.success && Array.isArray(res.data) ? res.data as T : fallback);
-			const drivers = getSafe(driversRes, [] as Driver[]);
-			const pickups = getSafe(pickupsRes, [] as Pickup[]);
-			const buses = getSafe(busesRes, [] as Bus[]);
-			const cars = getSafe(carsRes, [] as Car[]);
-			const trips = getSafe(tripsRes, [] as any[]);
-			const guests = getSafe(guestsRes, [] as Guest[]);
-			const notifications = getSafe(notificationsRes, [] as any[]);
-			const bookings = getSafe(bookingsRes, [] as any[]);
+			// Check if all API calls were successful
+			const responses = [driversRes, pickupsRes, carsRes, tripsRes, guestsRes, notificationsRes, bookingsRes];
+			const failed = responses.find(r => !r.success);
+			if (failed) {
+				throw new Error(failed.error || 'Failed to load data');
+			}
+
+			const [drivers, pickups, cars, trips, guests, notifications, bookings] = responses.map(r => r.data!);
 
 			// Transform trips to match the expected format
-			const transformedTrips: Trip[] = trips.map((trip: any) => ({
+			const transformedTrips = trips.map(trip => ({
 				...trip,
-				pickupIds: (trip.pickups || []).map((p: any) => p?.pickup?.id || p?.id).filter(Boolean),
-				busIds: (trip.buses || []).map((b: any) => b?.bus?.id || b?.id).filter(Boolean)
+				pickupIds: trip.pickups?.map(p => p.pickup.id) || [],
+				busIds: []
 			}));
 
 			set({
-				drivers: drivers.map((d: any) => ({
+				drivers: drivers.map(d => ({
 					...d,
 					available: d.available,
 					status: d.status
 				})),
 				pickups,
-				buses: buses.map((b: any) => ({
-					...b,
-					available: b.available,
-					status: b.status
-				})),
-				cars: (cars || []).map((c: any) => ({
+				buses: [],
+				cars: cars?.map(c => ({
 					...c,
 					available: c.available,
 					status: c.status
-				})),
+				})) || [],
 				trips: transformedTrips,
-				guests: (guests || []).map((g: any) => ({
+				guests: guests.map(g => ({
 					...g,
 					status: g.status
 				})),
 				templates: [],
-				notifications: (notifications || []).map((n: any) => ({
+				notifications: notifications.map(n => ({
 					...n,
-					createdAt: typeof n.createdAt === 'string' ? n.createdAt : n.createdAt?.toISOString?.() || new Date().toISOString()
+					createdAt: typeof n.createdAt === 'string' ? n.createdAt : n.createdAt.toISOString()
 				})),
-				bookings: (bookings || []).map((b: any) => ({
+				bookings: bookings.map(b => ({
 					...b,
-					createdAt: typeof b.createdAt === 'string' ? b.createdAt : b.createdAt?.toISOString?.() || new Date().toISOString(),
-					confirmedAt: typeof b.confirmedAt === 'string' ? b.confirmedAt : b.confirmedAt?.toISOString?.()
+					createdAt: typeof b.createdAt === 'string' ? b.createdAt : b.createdAt.toISOString(),
+					confirmedAt: b.confirmedAt ? (typeof b.confirmedAt === 'string' ? b.confirmedAt : b.confirmedAt.toISOString()) : undefined
 				})),
 				loading: false
 			});
@@ -244,12 +255,51 @@ export const useStore = create<State>((set, get) => ({
 		
 		const response = await apiClient.drivers.search(query);
 		if (response.success && response.data) {
-			return response.data;
+			return response.data as Driver[];
 		}
 		return [];
 	},
 
 	getAvailableDrivers: () => get().drivers.filter(d => d.available && d.status === 'available'),
+
+	deleteDriver: async (id) => {
+		const response = await apiClient.drivers.delete(id);
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to delete driver');
+		}
+		set((s) => ({ drivers: s.drivers.filter(d => d.id !== id) }));
+	},
+
+	addBus: async (b) => {
+		const response = await apiClient.vehicles.createBus({
+			...b,
+			status: b.status || 'available'
+		});
+		if (response.success && response.data) {
+			const bus = response.data as Bus;
+			set((s) => ({ buses: [bus, ...s.buses] }));
+			return bus;
+		}
+		throw new Error(response.error || 'Failed to add bus');
+	},
+
+	updateBus: async (id, updates) => {
+		const response = await apiClient.vehicles.updateBus(id, updates);
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to update bus');
+		}
+		set((s) => ({ buses: s.buses.map(b => b.id === id ? { ...b, ...updates } : b) }));
+	},
+
+	getAvailableBuses: () => get().buses.filter(b => b.available && b.status === 'available'),
+
+	deleteBus: async (id) => {
+		const response = await apiClient.vehicles.deleteBus(id);
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to delete bus');
+		}
+		set((s) => ({ buses: s.buses.filter(b => b.id !== id) }));
+	},
 
 	addCar: async (c) => {
 		const response = await apiClient.vehicles.createCar({
@@ -261,76 +311,33 @@ export const useStore = create<State>((set, get) => ({
 			set((s) => ({ cars: s.cars ? [car, ...s.cars] : [car] }));
 			return car;
 		}
-		throw new Error('Failed to create car');
+		throw new Error(response.error || 'Failed to add car');
 	},
 
 	updateCar: async (id, updates) => {
 		const response = await apiClient.vehicles.updateCar(id, updates);
-		if (response.success) {
-			set((s) => ({ cars: s.cars ? s.cars.map(c => c.id === id ? { ...c, ...updates } : c) : [] }));
-		} else {
-			throw new Error('Failed to update car');
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to update car');
 		}
+		set((s) => ({ cars: s.cars ? s.cars.map(c => c.id === id ? { ...c, ...updates } : c) : [] }));
 	},
 
 	getAvailableCars: () => get().cars?.filter(c => c.available && c.status === 'available') || [],
 
 	deleteCar: async (id) => {
 		const response = await apiClient.vehicles.deleteCar(id);
-		if (response.success) {
-			set((s) => ({ cars: s.cars?.filter(c => c.id !== id) || [] }));
-		} else {
-			throw new Error('Failed to delete car');
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to delete car');
 		}
-	},
-
-	addPickup: async (p) => {
-		const response = await apiClient.pickups.create(p);
-		if (response.success && response.data) {
-			const pickup = response.data as Pickup;
-			set((s) => ({ pickups: [pickup, ...s.pickups] }));
-			return pickup;
-		}
-		throw new Error('Failed to create pickup');
+		set((s) => ({ cars: s.cars?.filter(c => c.id !== id) || [] }));
 	},
 
 	addTrip: async (t) => {
-		// Backend expects ISO DateTime for date/depart/returnTime. Build robustly from strings.
-		const toISODate = (dateStr?: string) => {
-			if (!dateStr) return undefined;
-			try {
-				return new Date(dateStr).toISOString();
-			} catch {
-				return undefined;
-			}
-		};
-		const combineDateTimeToISO = (dateOnly?: string, timeHHmm?: string) => {
-			if (!dateOnly) return undefined;
-			// If already a full datetime string, just normalize to ISO
-			if (dateOnly.includes('T')) {
-				try { return new Date(dateOnly).toISOString(); } catch { /* noop */ }
-			}
-			const time = (timeHHmm || '00:00').slice(0,5);
-			try {
-				return new Date(`${dateOnly}T${time}:00`).toISOString();
-			} catch {
-				return undefined;
-			}
-		};
-
-		const isoDate = dateIncludesTime(t.date) ? toISODate(t.date) : combineDateTimeToISO(t.date, '00:00');
-		const isoDepart = dateIncludesTime(t.depart) ? toISODate(t.depart) : combineDateTimeToISO((t.date as string), (t.depart as string));
-		const isoReturn = t.returnTime ? (dateIncludesTime(t.returnTime) ? toISODate(t.returnTime) : combineDateTimeToISO((t.date as string), (t.returnTime as string))) : undefined;
-
-		function dateIncludesTime(value?: string) {
-			return !!value && value.includes('T');
-		}
-
 		const response = await apiClient.trips.create({
 			name: t.name,
-			date: isoDate,
-			depart: isoDepart,
-			returnTime: isoReturn,
+			date: t.date,
+			depart: t.depart,
+			returnTime: t.returnTime,
 			status: t.status || 'planned',
 			guestCount: t.guestCount || 0,
 			busIds: t.busIds || [],
@@ -345,17 +352,10 @@ export const useStore = create<State>((set, get) => ({
 	},
 
 	updateTrip: async (id, updates) => {
-		await prisma.trip.update({
-			where: { id },
-			data: {
-				name: updates.name,
-				date: updates.date,
-				depart: updates.depart,
-				returnTime: updates.returnTime,
-				status: updates.status,
-				guestCount: updates.guestCount
-			}
-		});
+		const response = await apiClient.trips.update(id, updates);
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to update trip');
+		}
 		set((s) => ({ trips: s.trips.map(t => t.id === id ? { ...t, ...updates } : t) }));
 	},
 
@@ -380,36 +380,24 @@ export const useStore = create<State>((set, get) => ({
 		}
 	},
 
-	deleteGuest: async (id) => {
-		const response = await apiClient.guests.delete(id);
-		if (response.success) {
-			set((s) => ({ guests: s.guests.filter(g => g.id !== id) }));
-		} else {
-			throw new Error('Failed to delete guest');
-		}
-	},
-
 	createBooking: async (b) => {
-		const booking = await prisma.booking.create({
-			data: b
-		});
-		const bookingWithDates = {
-			...booking,
-			createdAt: booking.createdAt.toISOString(),
-			confirmedAt: booking.confirmedAt?.toISOString()
-		};
-		set((s) => ({ bookings: [bookingWithDates, ...s.bookings] }));
-		return bookingWithDates;
+		const response = await apiClient.bookings.create(b);
+		if (response.success && response.data) {
+			const booking = response.data as Booking;
+			set((s) => ({ bookings: [booking, ...s.bookings] }));
+			return booking;
+		}
+		throw new Error(response.error || 'Failed to create booking');
 	},
 
 	confirmBooking: async (bookingId) => {
-		await prisma.booking.update({
-			where: { id: bookingId },
-			data: { 
-				status: 'confirmed',
-				confirmedAt: new Date()
-			}
+		const response = await apiClient.bookings.update(bookingId, {
+			status: 'confirmed',
+			confirmedAt: new Date().toISOString()
 		});
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to confirm booking');
+		}
 		set((s) => ({ 
 			bookings: s.bookings.map(b => 
 				b.id === bookingId 
@@ -420,30 +408,30 @@ export const useStore = create<State>((set, get) => ({
 	},
 
 	cancelBooking: async (bookingId) => {
-		await prisma.booking.update({
-			where: { id: bookingId },
-			data: { status: 'cancelled' }
+		const response = await apiClient.bookings.update(bookingId, {
+			status: 'cancelled'
 		});
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to cancel booking');
+		}
 		set((s) => ({ bookings: s.bookings.map(b => b.id === bookingId ? { ...b, status: 'cancelled' } : b) }));
 	},
 
 	addNotification: async (n) => {
-		const notification = await prisma.notification.create({
-			data: n
-		});
-		const notificationWithDate = {
-			...notification,
-			createdAt: notification.createdAt.toISOString()
-		};
-		set((s) => ({ notifications: [notificationWithDate, ...s.notifications] }));
-		return notificationWithDate;
+		const response = await apiClient.notifications.create(n);
+		if (response.success && response.data) {
+			const notification = response.data as Notification;
+			set((s) => ({ notifications: [notification, ...s.notifications] }));
+			return notification;
+		}
+		throw new Error(response.error || 'Failed to add notification');
 	},
 
 	markNotificationRead: async (id) => {
-		await prisma.notification.update({
-			where: { id },
-			data: { status: 'read' }
-		});
+		const response = await apiClient.notifications.markAsRead(id);
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to mark notification as read');
+		}
 		set((s) => ({ notifications: s.notifications.map(n => n.id === id ? { ...n, status: 'read' } : n) }));
 	},
 

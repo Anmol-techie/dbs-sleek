@@ -1,22 +1,34 @@
 import React from 'react';
 import { Box, Button, Card, CardContent, Divider, Stack, TextField, Typography, MenuItem, Dialog, DialogTitle, DialogContent, List, ListItem, ListItemText, Chip, Alert } from '@mui/material';
-import { useMockStore } from '../store/mock';
+import { useStore } from '../store/database';
 
 const TripBuilder: React.FC = () => {
 	const { 
 		addTrip, pickups, drivers, buses, searchDrivers, 
-		getAvailableDrivers, getAvailableBuses 
-	} = useMockStore();
+		getAvailableDrivers, getAvailableBuses, loadData 
+	} = useStore();
 	
-	const [name, setName] = React.useState('29-Mar AM');
-	const [date, setDate] = React.useState('2024-03-29');
+	// Load data on component mount
+	React.useEffect(() => {
+		loadData();
+	}, [loadData]);
+	
+	const [name, setName] = React.useState('');
+	const [date, setDate] = React.useState(new Date().toISOString().split('T')[0]);
 	const [depart, setDepart] = React.useState('06:00');
 	const [returnTime, setReturnTime] = React.useState('18:00');
 	const [notes, setNotes] = React.useState('');
 
-	const [pickupRows, setPickupRows] = React.useState(pickups);
-	const [busRows, setBusRows] = React.useState(
-		buses.map(bus => ({
+	const [pickupRows, setPickupRows] = React.useState<any[]>([]);
+	const [busRows, setBusRows] = React.useState<any[]>([]);
+
+	// Update local state when data is loaded
+	React.useEffect(() => {
+		setPickupRows(pickups);
+	}, [pickups]);
+
+	React.useEffect(() => {
+		setBusRows(buses.map(bus => ({
 			id: bus.id,
 			type: bus.type,
 			seats: bus.seats,
@@ -24,20 +36,47 @@ const TripBuilder: React.FC = () => {
 			driverId: bus.driverId,
 			available: bus.available,
 			status: bus.status
-		}))
-	);
+		})));
+	}, [buses]);
 
 	const [pickerOpen, setPickerOpen] = React.useState<{ open: boolean; rowId?: string }>({ open: false });
 	const [q, setQ] = React.useState('');
-	const results = searchDrivers(q);
+	const [results, setResults] = React.useState<any[]>([]);
+	
+	// Handle driver search
+	React.useEffect(() => {
+		if (q && drivers.length > 0) {
+			searchDrivers(q).then(setResults);
+		} else {
+			setResults([]);
+		}
+	}, [q, drivers, searchDrivers]);
 	
 	const availableDrivers = getAvailableDrivers();
 	const availableBuses = getAvailableBuses();
 
-	function saveTrip() {
-		addTrip({ name, date, depart, returnTime, pickupIds: pickupRows.map((p) => p.id), busIds: busRows.map((b) => b.id) });
-		alert('Trip saved (mock)');
-	}
+	const saveTrip = async () => {
+		try {
+			await addTrip({ 
+				name, 
+				date, 
+				depart, 
+				returnTime, 
+				pickupIds: pickupRows.map((p) => p.id), 
+				busIds: busRows.map((b) => b.id) 
+			});
+			alert('Trip saved successfully!');
+			// Reset form
+			setName('');
+			setDate(new Date().toISOString().split('T')[0]);
+			setDepart('06:00');
+			setReturnTime('18:00');
+			setNotes('');
+		} catch (error) {
+			console.error('Failed to save trip:', error);
+			alert('Failed to save trip. Please try again.');
+		}
+	};
 
 	const getDriverName = (driverId: string | null) => {
 		if (!driverId) return 'Unassigned';
@@ -188,6 +227,11 @@ const TripBuilder: React.FC = () => {
 };
 
 export default TripBuilder;
+
+
+
+
+
 
 
 

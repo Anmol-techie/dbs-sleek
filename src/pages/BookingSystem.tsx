@@ -4,14 +4,14 @@ import {
 	MenuItem, Dialog, DialogTitle, DialogContent, DialogActions,
 	Stepper, Step, StepLabel, Divider, Chip, List, ListItem, ListItemText, ListItemSecondaryAction, Grid
 } from '@mui/material';
-import { useMockStore } from '../store/mock';
+import { useStore } from '../store/database';
 
 const BookingSystem: React.FC = () => {
 	const { 
 		guests, trips, drivers, buses, pickups, 
 		getAvailableDrivers, getAvailableBuses, 
 		createBooking, addNotification 
-	} = useMockStore();
+	} = useStore();
 	
 	const [activeStep, setActiveStep] = React.useState(0);
 	const [selectedGuest, setSelectedGuest] = React.useState('');

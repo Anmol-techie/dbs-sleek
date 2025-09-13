@@ -1,7 +1,5 @@
 // API client for frontend-backend communication
-const API_BASE = process.env.NODE_ENV === 'production' 
-  ? '/api' 
-  : 'http://localhost:3001/api';
+const API_BASE = 'http://localhost:3010/api';
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -21,17 +19,7 @@ class ApiClient {
       });
 
       if (!response.ok) {
-        // Try to extract server error body for better debugging
-        let serverMessage = '';
-        try {
-          const errorBody = await response.json();
-          serverMessage = errorBody?.error || errorBody?.message || '';
-        } catch {
-          try {
-            serverMessage = await response.text();
-          } catch {}
-        }
-        throw new Error(`HTTP error! status: ${response.status}${serverMessage ? ` - ${serverMessage}` : ''}`);
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
 
       const data = await response.json();
@@ -91,7 +79,7 @@ class ApiClient {
     getAll: () => this.get('/drivers'),
     getAvailable: () => this.get('/drivers?available=true'),
     getById: (id: string) => this.get(`/drivers/${id}`),
-    search: (query: string) => this.get(`/drivers/search?q=${encodeURIComponent(query)}`),
+    search: (q: string) => this.get(`/drivers/search?q=${encodeURIComponent(q)}`),
     create: (data: any) => this.post('/drivers', data),
     update: (id: string, data: any) => this.put(`/drivers/${id}`, data),
     delete: (id: string) => this.delete(`/drivers/${id}`),
@@ -126,6 +114,11 @@ class ApiClient {
     getByDriver: (driverId: string) => this.get(`/notifications?driverId=${driverId}`),
     create: (data: any) => this.post('/notifications', data),
     markAsRead: (id: string) => this.put(`/notifications/${id}`, { status: 'read' }),
+  };
+
+  messages = {
+    getAll: () => this.get('/messages'),
+    create: (data: any) => this.post('/messages', data),
   };
 }
 

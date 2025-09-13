@@ -1,0 +1,14 @@
+1 give delete button to deletethe dirvers
+2. no demo data in the whole code base, dtaa comes from db only !
+3. why do we see some unnecssary data on page http://localhost:5175/trips  like , we never had buses in the db!
+4. add number of seats option for the cars section (my fleet) and let it be any number ! 2 to 10
+5. http://localhost:5175/messages on this page  the real history should be seen all the messages senrt ! shgould be  seen finally from this page !)
+6. Make sur ethe dashboard data is also correct ! it all gets driven by the database itself 
+7. http://localhost:5175/quick-booking there is pickup point  and destinatio ! do not show the maps rasther 🌐 Google Places API Active - Real-time global location search this is what we ahve on page  http://localhost:5175/vehicles show the same thing there as well
+ also give a way to chnage the auto assigned driver ! from there !
+8.🗺️ Route Visualization take this to right and get the complerte booking and geerate messages button to the left , and onc e bookin gis done , after user genrates the meessage and also sends them ! you show it on the dashboard (save it all in the db as soson as the trip gets scheduled)
+and this messages sent can be seen in  http://localhost:5175/messages as guest and driver different sections but the trips name is there anything thats wise ! 
+
+
+
+9. since messgaes are for investor relative and the driver tone for all will be different !

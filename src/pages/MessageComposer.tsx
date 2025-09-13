@@ -1,14 +1,32 @@
 import React from 'react';
 import { Box, Button, Card, CardContent, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
-import { useMockStore } from '../store/mock';
+import { useStore } from '../store/database';
 
 const MessageComposer: React.FC = () => {
-	const { templates, trips, guests, buses } = useMockStore();
+	const { templates, trips, guests, buses, loadData } = useStore();
+
+	// Load data on component mount
+	React.useEffect(() => {
+		loadData();
+	}, [loadData]);
+
 	const template = templates[0];
 	const trip = trips[0];
 	const segmentLabel = 'All assigned NOT messaged';
 	const recipients = guests.filter((g) => g.assignedBusId);
+
+	if (!template || !trip) {
+		return (
+			<Box sx={{ p: 3, textAlign: 'center' }}>
+				<Typography variant="h6" color="text.secondary">
+					{!template && 'No templates available. '}
+					{!trip && 'No trips available. '}
+					Please create some data first.
+				</Typography>
+			</Box>
+		);
+	}
 
 	const columns: GridColDef[] = [
 		{ field: 'guest', headerName: 'Guest', flex: 1 },
@@ -77,6 +95,11 @@ const MessageComposer: React.FC = () => {
 };
 
 export default MessageComposer;
+
+
+
+
+
 
 
 

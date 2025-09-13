@@ -7,11 +7,12 @@ import LoginIcon from '@mui/icons-material/Login';
 import LogoutIcon from '@mui/icons-material/Logout';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import CloseIcon from '@mui/icons-material/Close';
+import DeleteIcon from '@mui/icons-material/Delete';
 import { useStore } from '../store/database';
 import DubaiPhoneInput from '../components/DubaiPhoneInput';
 
 const Drivers: React.FC = () => {
-	const { drivers, addDriver, updateDriver, getAvailableDrivers, loadData, loading } = useStore();
+	const { drivers, addDriver, updateDriver, deleteDriver, getAvailableDrivers, loadData, loading } = useStore();
 
 	// Load data on component mount
 	React.useEffect(() => {
@@ -78,6 +79,16 @@ const Drivers: React.FC = () => {
 		setCheckInDialog({ open: false, driverId: '', type: 'in' });
 	};
 
+	const handleDelete = async (id: string) => {
+		if (window.confirm('Are you sure you want to delete this driver?')) {
+			try {
+				await deleteDriver(id);
+			} catch (error) {
+				console.error('Failed to delete driver:', error);
+			}
+		}
+	};
+
 	const columns: GridColDef[] = [
 		{ field: 'name', headerName: 'Name', flex: 1 },
 		{ field: 'phone', headerName: 'Phone', flex: 1 },
@@ -120,7 +131,7 @@ const Drivers: React.FC = () => {
 		{
 			field: 'actions',
 			headerName: 'Actions',
-			width: 200,
+			width: 250,
 			renderCell: (params) => (
 				<Stack direction="row" spacing={0.5}>
 					<Button 
@@ -133,6 +144,14 @@ const Drivers: React.FC = () => {
 					>
 						{params.row.status === 'available' ? 'Check Out' : 'Check In'}
 					</Button>
+					<IconButton
+						size="small"
+						color="error"
+						onClick={() => handleDelete(params.row.id)}
+						title="Delete Driver"
+					>
+						<DeleteIcon fontSize="small" />
+					</IconButton>
 				</Stack>
 			)
 		},

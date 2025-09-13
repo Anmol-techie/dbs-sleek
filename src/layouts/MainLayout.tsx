@@ -101,7 +101,6 @@ const MainLayout: React.FC<React.PropsWithChildren> = ({ children }) => {
 					>
 						<NavLink to="/" label="Dashboard" icon={DashboardIcon} />
 						<NavLink to="/quick-booking" label="Quick Book" icon={FlashOnIcon} />
-						<NavLink to="/trips" label="Bookings" icon={EventIcon} />
 						<NavLink to="/drivers" label="Drivers" icon={PersonIcon} />
 						<NavLink to="/vehicles" label="My Fleet" icon={DirectionsCarIcon} />
 						<NavLink to="/guests" label="Users" icon={PersonIcon} />

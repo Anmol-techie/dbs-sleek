@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Grid';
 import { DataGrid, GridColDef, GridActionsCellItem } from '@mui/x-data-grid';
-import { useMockStore } from '../store/mock';
+import { useStore } from '../store/database';
 import { useNavigate } from 'react-router-dom';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import PersonIcon from '@mui/icons-material/Person';
@@ -24,10 +24,10 @@ import { sendWhatsAppMessage } from '../utils/messaging';
 
 const Dashboard: React.FC = () => {
 	const navigate = useNavigate();
-	const { 
-		trips, buses, guests, drivers, notifications, bookings,
-		getAvailableDrivers, getAvailableBuses, updateGuest, updateDriver, updateBus
-	} = useMockStore();
+	const {
+		trips, buses, cars, guests, drivers, notifications, bookings,
+		getAvailableDrivers, getAvailableBuses, getAvailableCars, updateGuest, updateDriver, updateBus, updateCar, loadData
+	} = useStore();
 
 	// Quick Edit Modal State
 	const [editModal, setEditModal] = React.useState<{
@@ -42,11 +42,26 @@ const Dashboard: React.FC = () => {
 		fields: []
 	});
 	
-	const trip = trips[0];
+	// Load all data on component mount
+	React.useEffect(() => {
+		loadData();
+	}, [loadData]);
+	
 	const availableDrivers = getAvailableDrivers();
 	const availableBuses = getAvailableBuses();
+	const availableCars = getAvailableCars();
 	const pendingNotifications = notifications.filter(n => n.status === 'pending');
 	const confirmedBookings = bookings.filter(b => b.status === 'confirmed');
+
+	// Get today's date in YYYY-MM-DD format
+	const today = new Date().toISOString().split('T')[0];
+
+	// Filter trips for today
+	const todaysTrips = trips.filter(trip => {
+		if (!trip.date) return false;
+		const tripDate = new Date(trip.date).toISOString().split('T')[0];
+		return tripDate === today;
+	});
 	
 	const columns: GridColDef[] = [
 		{ field: 'time', headerName: 'Time', flex: 1 },
@@ -56,41 +71,72 @@ const Dashboard: React.FC = () => {
 		{ field: 'assigned', headerName: 'Assigned', flex: 1 },
 		{ field: 'sent', headerName: 'Sent', flex: 1 },
 		{ field: 'boarded', headerName: 'Boarded', flex: 1 },
-		{ 
+		{
 			field: 'status',
 			headerName: 'Status',
 			flex: 1,
-			renderCell: (params) => (
-				<Chip 
-					label={params.row.id === 1 ? 'Active' : 'Scheduled'} 
-					color={params.row.id === 1 ? 'success' : 'warning'}
-					size="small"
-				/>
-			)
+			renderCell: (params) => {
+				if (params.row.id === 'no-trips') {
+					return <Chip label="No Trips" color="default" size="small" />;
+				}
+
+				const trip = todaysTrips.find(t => t.id === params.row.id);
+				if (!trip) return <Chip label="Unknown" color="default" size="small" />;
+
+				const currentTime = new Date();
+				const tripTime = new Date(`${today}T${trip.depart || '00:00'}`);
+				const isActive = currentTime >= tripTime && currentTime <= new Date(tripTime.getTime() + 8 * 60 * 60 * 1000); // 8 hours later
+
+				return (
+					<Chip
+						label={isActive ? 'Active' : 'Scheduled'}
+						color={isActive ? 'success' : 'warning'}
+						size="small"
+					/>
+				);
+			}
 		},
 	];
 	
-	const rows = [
-		{ 
-			id: 1, 
-			time: '06:00', 
-			trip: trip.name, 
-			buses: availableBuses.length, 
-			capacity: buses.reduce((a, b) => a + b.seats, 0), 
-			assigned: confirmedBookings.length, 
-			sent: guests.length - 12, 
-			boarded: guests.length - 20 
-		},
-		{ 
-			id: 2, 
-			time: '18:00', 
-			trip: '29-Mar PM', 
-			buses: buses.length, 
-			capacity: buses.reduce((a, b) => a + b.seats, 0), 
-			assigned: guests.length - 20, 
-			sent: guests.length - 25, 
-			boarded: 0 
-		},
+	// Generate rows from today's trips
+	const rows = todaysTrips.length > 0 ? todaysTrips.map((trip, index) => {
+		// Get bookings for this trip
+		const tripBookings = confirmedBookings.filter(b => b.tripId === trip.id);
+
+		// Get assigned cars for this trip
+		const assignedCars = cars.filter(car =>
+			tripBookings.some(booking => booking.carId === car.id)
+		);
+
+		// Calculate capacity from assigned cars
+		const totalCapacity = assignedCars.reduce((sum, car) => sum + car.seats, 0);
+
+		// Get guests assigned to this trip
+		const assignedGuests = guests.filter(guest =>
+			tripBookings.some(booking => booking.guestId === guest.id)
+		);
+
+		return {
+			id: trip.id,
+			time: trip.depart || 'TBA',
+			trip: trip.name,
+			buses: assignedCars.length,
+			capacity: totalCapacity,
+			assigned: assignedGuests.length,
+			sent: assignedGuests.length, // Assume messages sent for all assigned guests
+			boarded: 0 // This would need real-time tracking
+		};
+	}) : [
+		{
+			id: 'no-trips',
+			time: '-',
+			trip: 'No trips scheduled for today',
+			buses: 0,
+			capacity: 0,
+			assigned: 0,
+			sent: 0,
+			boarded: 0
+		}
 	];
 
 	const kpis = [
@@ -170,14 +216,20 @@ const Dashboard: React.FC = () => {
 				break;
 				
 			case 'driver':
+				// Get unique bus types from the database for driver defaults
+				const driverBusTypes = Array.from(new Set(buses.map(b => b.type))).filter(Boolean);
+				const driverBusTypeOptions = driverBusTypes.length > 0
+					? driverBusTypes.map(type => ({ value: type, label: type }))
+					: [
+						{ value: 'Standard Bus', label: 'Standard Bus' },
+						{ value: 'Mini Bus', label: 'Mini Bus' },
+						{ value: 'Luxury Coach', label: 'Luxury Coach' }
+					];
+
 				fields = [
 					{ key: 'name', label: 'Driver Name', type: 'text', value: item.name, required: true },
 					{ key: 'phone', label: 'Phone Number', type: 'phone', value: item.phone, required: true },
-					{ key: 'defaultBusType', label: 'Default Bus Type', type: 'select', value: item.defaultBusType, options: [
-						{ value: '50 Seater', label: '50 Seater' },
-						{ value: '33 Seater', label: '33 Seater' },
-						{ value: '25 Seater', label: '25 Seater' }
-					]},
+					{ key: 'defaultBusType', label: 'Default Bus Type', type: 'select', value: item.defaultBusType, options: driverBusTypeOptions},
 					{ key: 'currentLocation', label: 'Current Location', type: 'text', value: item.currentLocation },
 					{ key: 'status', label: 'Status', type: 'select', value: item.status, options: [
 						{ value: 'available', label: 'Available' },
@@ -188,13 +240,19 @@ const Dashboard: React.FC = () => {
 				break;
 				
 			case 'vehicle':
+				// Get unique bus types from the database
+				const uniqueBusTypes = Array.from(new Set(buses.map(b => b.type))).filter(Boolean);
+				const busTypeOptions = uniqueBusTypes.length > 0
+					? uniqueBusTypes.map(type => ({ value: type, label: type }))
+					: [
+						{ value: 'Standard Bus', label: 'Standard Bus' },
+						{ value: 'Mini Bus', label: 'Mini Bus' },
+						{ value: 'Luxury Coach', label: 'Luxury Coach' }
+					];
+
 				fields = [
 					{ key: 'number', label: 'Bus Number', type: 'car', value: item.number, required: true },
-					{ key: 'type', label: 'Vehicle Type', type: 'select', value: item.type, options: [
-						{ value: '50 Seater', label: '50 Seater Bus' },
-						{ value: '33 Seater', label: '33 Seater Bus' },
-						{ value: '25 Seater', label: '25 Seater Bus' }
-					]},
+					{ key: 'type', label: 'Vehicle Type', type: 'select', value: item.type, options: busTypeOptions},
 					{ key: 'seats', label: 'Number of Seats', type: 'number', value: item.seats, fullWidth: false },
 					{ key: 'location', label: 'Current Location', type: 'text', value: item.location },
 					{ key: 'status', label: 'Status', type: 'select', value: item.status, options: [
@@ -273,7 +331,7 @@ const Dashboard: React.FC = () => {
 						/> 
 					</Stack>
 					<Typography variant="h6" sx={{ opacity: 0.9 }}>
-						Event: Jainam Jivika | Date: 29–30 Mar
+						Real-time fleet and operations management
 					</Typography>
 				</Stack>
 			</Box>

@@ -250,7 +250,7 @@ const TripConfirmationSystem: React.FC<TripConfirmationSystemProps> = ({
 										<ListItem disablePadding>
 											<ListItemText 
 												primary="Vehicle" 
-												secondary={`${tripData.vehicle.number ? `#${tripData.vehicle.number}` : ''} ${tripData.vehicle.type}`}
+												secondary={`Bus #${tripData.vehicle.number} (${tripData.vehicle.type})`}
 												primaryTypographyProps={{ fontWeight: 600, fontSize: '0.875rem' }}
 											/>
 										</ListItem>
@@ -284,7 +284,7 @@ const TripConfirmationSystem: React.FC<TripConfirmationSystemProps> = ({
 									<Paper sx={{ p: 2, textAlign: 'center', background: 'rgba(59, 130, 246, 0.1)' }}>
 										<Typography variant="subtitle2" color="text.secondary">DESTINATION</Typography>
 										<Typography variant="body1" sx={{ fontWeight: 600 }}>
-											{tripData.destination}
+											{tripData.destination.name}
 										</Typography>
 									</Paper>
 								</Box>
@@ -305,49 +305,47 @@ const TripConfirmationSystem: React.FC<TripConfirmationSystemProps> = ({
 				</Stack>
 			</DialogContent>
 
-			<DialogActions sx={{ 
-				p: { xs: 2, sm: 3, md: 4 },
+			<DialogActions sx={{
+				p: { xs: 2, sm: 4 },
 				gap: { xs: 1, sm: 2 },
 				flexDirection: { xs: 'column', sm: 'row' },
-				'& > button': {
-					width: { xs: '100%', sm: 'auto' }
-				}
+				alignItems: 'stretch'
 			}}>
-				<Button 
+				<Button
 					onClick={onClose}
 					variant="outlined"
 					size="large"
-					sx={{ 
+					sx={{
 						minWidth: { xs: '100%', sm: 120 },
-						fontSize: { xs: '0.875rem', sm: '1rem' },
-						py: { xs: 1.5, sm: 1 }
+						minHeight: { xs: 48, sm: 'auto' },
+						order: { xs: 2, sm: 1 }
 					}}
 				>
 					Review Later
 				</Button>
-				<Button 
+				<Button
 					onClick={handleReject}
 					variant="outlined"
 					color="error"
 					size="large"
-					sx={{ 
+					sx={{
 						minWidth: { xs: '100%', sm: 120 },
-						fontSize: { xs: '0.875rem', sm: '1rem' },
-						py: { xs: 1.5, sm: 1 }
+						minHeight: { xs: 48, sm: 'auto' },
+						order: { xs: 3, sm: 2 }
 					}}
 				>
 					❌ Reject Trip
 				</Button>
-				<Button 
+				<Button
 					onClick={handleConfirm}
 					variant="contained"
 					color="success"
 					size="large"
 					startIcon={<CheckCircleIcon />}
-					sx={{ 
+					sx={{
 						minWidth: { xs: '100%', sm: 120 },
-						fontSize: { xs: '0.875rem', sm: '1rem' },
-						py: { xs: 1.5, sm: 1 },
+						minHeight: { xs: 48, sm: 'auto' },
+						order: { xs: 1, sm: 3 },
 						background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
 						'&:hover': {
 							background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',

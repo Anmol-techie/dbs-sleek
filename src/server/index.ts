@@ -4,10 +4,13 @@ import path from 'path';
 import { prisma } from '../lib/prisma.js';
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3010;
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175', 'http://localhost:5176'],
+  credentials: true
+}));
 app.use(express.json());
 
 // Serve static files in production
@@ -25,13 +28,11 @@ app.get('/api/guests', async (req, res) => {
   try {
     const guests = await prisma.guest.findMany({
       include: {
-        assignedBus: true,
         assignedCar: true,
         pickup: true,
         bookings: {
           include: {
             trip: true,
-            bus: true,
             car: true,
             pickup: true
           }
@@ -96,11 +97,6 @@ app.get('/api/trips', async (req, res) => {
   try {
     const trips = await prisma.trip.findMany({
       include: {
-        buses: {
-          include: {
-            bus: true
-          }
-        },
         cars: {
           include: {
             car: true
@@ -156,7 +152,6 @@ app.get('/api/drivers', async (req, res) => {
     const drivers = await prisma.driver.findMany({
       where,
       include: {
-        buses: true,
         cars: true,
         notifications: {
           where: { status: 'pending' },
@@ -187,7 +182,6 @@ app.get('/api/drivers/search', async (req, res) => {
       },
       take: 10,
       include: {
-        buses: true,
         cars: true
       }
     });
@@ -232,62 +226,19 @@ app.put('/api/drivers/:id', async (req, res) => {
   }
 });
 
-// Buses endpoints
-app.get('/api/vehicles/buses', async (req, res) => {
-  try {
-    const { available } = req.query;
-    const where = available === 'true' ? { available: true } : {};
-    
-    const buses = await prisma.bus.findMany({
-      where,
-      include: {
-        driver: true,
-        guests: true,
-        trips: {
-          include: {
-            trip: true
-          }
-        }
-      }
-    });
-    res.json(buses);
-  } catch (error) {
-    console.error('Error fetching buses:', error);
-    res.status(500).json({ error: 'Failed to fetch buses' });
-  }
-});
-
-app.post('/api/vehicles/buses', async (req, res) => {
-  try {
-    const { type, seats, number, location } = req.body;
-    const bus = await prisma.bus.create({
-      data: {
-        type,
-        seats,
-        number,
-        location
-      }
-    });
-    res.json(bus);
-  } catch (error) {
-    console.error('Error creating bus:', error);
-    res.status(500).json({ error: 'Failed to create bus' });
-  }
-});
-
-app.put('/api/vehicles/buses/:id', async (req, res) => {
+app.delete('/api/drivers/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const bus = await prisma.bus.update({
-      where: { id },
-      data: req.body
+    const driver = await prisma.driver.delete({
+      where: { id }
     });
-    res.json(bus);
+    res.json({ success: true, data: driver });
   } catch (error) {
-    console.error('Error updating bus:', error);
-    res.status(500).json({ error: 'Failed to update bus' });
+    console.error('Error deleting driver:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete driver' });
   }
 });
+
 
 // Cars endpoints
 app.get('/api/vehicles/cars', async (req, res) => {
@@ -316,7 +267,7 @@ app.get('/api/vehicles/cars', async (req, res) => {
 
 app.post('/api/vehicles/cars', async (req, res) => {
   try {
-    const { type, seats, number, location, model, year } = req.body;
+    const { type, seats, number, location, model, year, status, available } = req.body;
     const car = await prisma.car.create({
       data: {
         type,
@@ -324,7 +275,9 @@ app.post('/api/vehicles/cars', async (req, res) => {
         number,
         location,
         model,
-        year
+        year,
+        status: status || 'available',
+        available: available !== false
       }
     });
     res.json(car);
@@ -412,7 +365,6 @@ app.get('/api/bookings', async (req, res) => {
       include: {
         guest: true,
         trip: true,
-        bus: true,
         car: true,
         pickup: true,
         processedBy: true
@@ -427,12 +379,11 @@ app.get('/api/bookings', async (req, res) => {
 
 app.post('/api/bookings', async (req, res) => {
   try {
-    const { guestId, tripId, busId, carId, pickupId, status } = req.body;
+    const { guestId, tripId, carId, pickupId, status } = req.body;
     const booking = await prisma.booking.create({
       data: {
         guestId,
         tripId,
-        busId,
         carId,
         pickupId,
         status
@@ -440,7 +391,6 @@ app.post('/api/bookings', async (req, res) => {
       include: {
         guest: true,
         trip: true,
-        bus: true,
         car: true,
         pickup: true
       }
@@ -502,6 +452,52 @@ app.put('/api/notifications/:id', async (req, res) => {
   } catch (error) {
     console.error('Error updating notification:', error);
     res.status(500).json({ error: 'Failed to update notification' });
+  }
+});
+
+// Message Log endpoints
+app.get('/api/messages', async (req, res) => {
+  try {
+    const messages = await prisma.messageLog.findMany({
+      include: {
+        guest: true,
+        driver: true,
+        template: true,
+        sentBy: true
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(messages);
+  } catch (error) {
+    console.error('Error fetching messages:', error);
+    res.status(500).json({ error: 'Failed to fetch messages' });
+  }
+});
+
+app.post('/api/messages', async (req, res) => {
+  try {
+    const { guestId, driverId, templateId, content, sentById } = req.body;
+    const message = await prisma.messageLog.create({
+      data: {
+        guestId,
+        driverId,
+        templateId,
+        content,
+        sentById,
+        status: 'sent',
+        deliveredAt: new Date()
+      },
+      include: {
+        guest: true,
+        driver: true,
+        template: true,
+        sentBy: true
+      }
+    });
+    res.json(message);
+  } catch (error) {
+    console.error('Error creating message:', error);
+    res.status(500).json({ error: 'Failed to create message' });
   }
 });
 
@@ -591,7 +587,6 @@ app.get('/api/trips', async (req, res) => {
   try {
     const trips = await prisma.trip.findMany({
       include: {
-        buses: { include: { bus: true } },
         cars: { include: { car: true } },
         pickups: { include: { pickup: true } },
         bookings: { include: { guest: true } },
@@ -608,7 +603,7 @@ app.get('/api/trips', async (req, res) => {
 
 app.post('/api/trips', async (req, res) => {
   try {
-    const { name, date, depart, returnTime, destination, route, maxCapacity, busIds, carIds, pickupIds } = req.body;
+    const { name, date, depart, returnTime, destination, route, maxCapacity, carIds, pickupIds } = req.body;
     
     const trip = await prisma.trip.create({
       data: {
@@ -619,9 +614,6 @@ app.post('/api/trips', async (req, res) => {
         destination,
         route,
         maxCapacity,
-        buses: busIds ? {
-          create: busIds.map((busId: string) => ({ busId }))
-        } : undefined,
         cars: carIds ? {
           create: carIds.map((carId: string) => ({ carId }))
         } : undefined,
@@ -630,7 +622,6 @@ app.post('/api/trips', async (req, res) => {
         } : undefined
       },
       include: {
-        buses: { include: { bus: true } },
         cars: { include: { car: true } },
         pickups: { include: { pickup: true } }
       }
@@ -646,7 +637,7 @@ app.post('/api/trips', async (req, res) => {
 app.put('/api/trips/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { busIds, carIds, pickupIds, ...tripData } = req.body;
+    const { carIds, pickupIds, ...tripData } = req.body;
     
     // Update trip and relations
     const trip = await prisma.trip.update({
@@ -658,7 +649,6 @@ app.put('/api/trips/:id', async (req, res) => {
         returnTime: tripData.returnTime ? new Date(tripData.returnTime) : undefined
       },
       include: {
-        buses: { include: { bus: true } },
         cars: { include: { car: true } },
         pickups: { include: { pickup: true } }
       }

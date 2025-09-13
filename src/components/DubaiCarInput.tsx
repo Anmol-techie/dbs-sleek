@@ -89,14 +89,14 @@ const DubaiCarInput: React.FC<DubaiCarInputProps> = ({
 	const showError = error || (!isValid && plateNumber.length > 0);
 
 	return (
-		<Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
+		<Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
 			<TextField
 				select
 				label="Plate Code"
 				value={plateCode}
 				onChange={handleCodeChange}
 				disabled={disabled}
-				sx={{ minWidth: { xs: '100%', sm: 120 }, flex: { xs: '1 1 100%', sm: '0 0 auto' } }}
+				sx={{ minWidth: 120 }}
 				InputProps={{
 					startAdornment: (
 						<InputAdornment position="start">

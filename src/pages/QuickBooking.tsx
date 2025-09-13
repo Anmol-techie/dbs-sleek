@@ -15,41 +15,27 @@ import AddIcon from '@mui/icons-material/Add';
 import EventIcon from '@mui/icons-material/Event';
 import PlaceIcon from '@mui/icons-material/Place';
 import CloseIcon from '@mui/icons-material/Close';
-import RealGoogleMap from '../components/RealGoogleMap';
+import LocationAutocomplete, { LocationData } from '../components/LocationAutocomplete';
 import DubaiPhoneInput from '../components/DubaiPhoneInput';
 import DubaiCarInput from '../components/DubaiCarInput';
 import TripConfirmationSystem from '../components/TripConfirmationSystem';
 import ContactPicker from '../components/ContactPicker';
-import LocationAutocomplete, { LocationData } from '../components/LocationAutocomplete';
 import { sendWhatsAppMessage, sendSMSMessage, getMessageTemplates } from '../utils/messaging';
+import { apiClient } from '../api/client';
 
 const QuickBooking: React.FC = () => {
 	const { 
-		guests, trips, pickups, drivers, buses, cars,
-		getAvailableDrivers, getAvailableBuses, getAvailableCars,
-		createBooking, addNotification, updateGuest, updateDriver, updateBus, updateCar,
-		addGuest, addTrip, addDriver, addBus, addCar, addPickup, loadData, loading
+		guests, trips, pickups, drivers, cars, 
+		getAvailableDrivers, getAvailableCars,
+		createBooking, addNotification, updateGuest, updateDriver, updateCar,
+		addGuest, addTrip, addDriver, addCar, loadData
 	} = useStore();
-
-	// Load data on component mount
-	React.useEffect(() => {
-		loadData();
-	}, [loadData]);
-
-	// Debug: Log when guests are loaded
-	React.useEffect(() => {
-		console.log('Guests loaded:', guests.length, 'guests');
-		if (guests.length > 0) {
-			console.log('Sample guest:', guests[0]);
-		}
-	}, [guests]);
 	
 	const [selectedGuest, setSelectedGuest] = React.useState('');
 	const [selectedTrip, setSelectedTrip] = React.useState('');
 	const [selectedPickup, setSelectedPickup] = React.useState<LocationData | null>(null);
 	const [destination, setDestination] = React.useState<LocationData | null>(null);
 	const [assignedDriver, setAssignedDriver] = React.useState('');
-	const [assignedBus, setAssignedBus] = React.useState('');
 	const [assignedCar, setAssignedCar] = React.useState('');
 	const [guestMessage, setGuestMessage] = React.useState('');
 	const [driverMessage, setDriverMessage] = React.useState('');
@@ -63,12 +49,13 @@ const QuickBooking: React.FC = () => {
 		trip: false,
 		driver: false,
 		vehicle: false,
+		pickup: false,
 		contacts: false
 	});
 	
 	// Form states for modals
 	const [newGuest, setNewGuest] = React.useState({
-		name: '', phone: '', lang: 'en' as 'en' | 'hi' | 'gu', userType: 'customer' as 'investor' | 'customer' | 'relative'
+		name: '', phone: '', lang: 'en' as 'en' | 'hi' | 'gu'
 	});
 	const [newTrip, setNewTrip] = React.useState({
 		name: '', date: '', depart: '', returnTime: ''
@@ -84,15 +71,17 @@ const QuickBooking: React.FC = () => {
 	});
 	
 	const availableDrivers = getAvailableDrivers();
-	const availableBuses = getAvailableBuses();
-	const availableCars = getAvailableCars ? getAvailableCars() : [];
+	const availableCars = getAvailableCars();
+	
+	// Load all data on component mount
+	React.useEffect(() => {
+		loadData();
+	}, [loadData]);
 	
 	const selectedGuestData = guests.find(g => g.id === selectedGuest);
 	const selectedTripData = trips.find(t => t.id === selectedTrip);
-	const selectedPickupData = selectedPickup;
 	const selectedDriverData = drivers.find(d => d.id === assignedDriver);
-	const selectedBusData = buses.find(b => b.id === assignedBus);
-	const selectedCarData = (cars || []).find(c => c.id === assignedCar);
+	const selectedCarData = cars.find(c => c.id === assignedCar);
 
 	// Auto-assign driver and vehicle when trip is selected
 	React.useEffect(() => {
@@ -101,26 +90,19 @@ const QuickBooking: React.FC = () => {
 			const bestDriver = availableDrivers.sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
 			setAssignedDriver(bestDriver.id);
 			
-			// Auto-assign compatible car, fallback to bus
+			// Auto-assign compatible vehicle
 			const compatibleCar = availableCars.find(car => 
 				car.type === bestDriver.defaultCarType || !car.driverId
 			);
 			if (compatibleCar) {
 				setAssignedCar(compatibleCar.id);
-			} else {
-				const compatibleBus = availableBuses.find(bus => 
-					bus.type === bestDriver.defaultBusType || !bus.driverId
-				);
-				if (compatibleBus) {
-					setAssignedBus(compatibleBus.id);
-				}
 			}
 		}
-	}, [selectedTrip, availableDrivers, availableBuses, availableCars, assignedDriver]);
+	}, [selectedTrip, availableDrivers, availableCars, assignedDriver]);
 
 	// Auto-generate messages when all details are filled
 	React.useEffect(() => {
-		if (selectedGuestData && selectedTripData && selectedPickupData && selectedDriverData && selectedBusData && destination) {
+		if (selectedGuestData && selectedTripData && selectedPickup && selectedDriverData && selectedCarData && destination) {
 			// Generate guest message
 			const guestMsg = `Hi ${selectedGuestData.name}! 🚌
 
@@ -128,9 +110,9 @@ Your trip "${selectedTripData.name}" is confirmed!
 
 📅 Date: ${selectedTripData.date}
 🕕 Departure: ${selectedTripData.depart}
-🚏 Pickup: ${selectedPickupData?.address || selectedPickupData?.name || 'Not specified'}
-🎯 Destination: ${destination?.address || destination?.name || 'Not specified'}
-🚌 Bus: #${selectedBusData.number} (${selectedBusData.type})
+🚏 Pickup: ${selectedPickup.name}
+🎯 Destination: ${destination.name}
+🚗 Car: #${selectedCarData.number} (${selectedCarData.type})
 👨‍✈️ Driver: ${selectedDriverData.name}
 
 Please be ready 15 minutes before departure time. Show this message to board the bus.
@@ -145,9 +127,9 @@ Date: ${selectedTripData.date}
 Departure: ${selectedTripData.depart}
 
 👤 Passenger: ${selectedGuestData.name} (${selectedGuestData.phone})
-🚏 Pickup: ${selectedPickupData?.address || selectedPickupData?.name || 'Not specified'}
-🎯 Destination: ${destination?.address || destination?.name || 'Not specified'}
-🚌 Vehicle: Bus #${selectedBusData.number}
+🚏 Pickup: ${selectedPickup.name}
+🎯 Destination: ${destination.name}
+🚗 Vehicle: Car #${selectedCarData.number}
 
 Please arrive at pickup location 30 minutes early.
 
@@ -156,48 +138,10 @@ Safe travels! 🛣️`;
 			setGuestMessage(guestMsg);
 			setDriverMessage(driverMsg);
 		}
-	}, [selectedGuestData, selectedTripData, selectedPickupData, selectedDriverData, selectedBusData, destination]);
-
-	// Auto-generate messages when car is assigned
-	React.useEffect(() => {
-		if (selectedGuestData && selectedTripData && selectedPickupData && selectedDriverData && selectedCarData && destination) {
-			const guestMsg = `Hi ${selectedGuestData.name}! 🚗
-
-		Your trip "${selectedTripData.name}" is confirmed!
-
-		📅 Date: ${selectedTripData.date}
-		🕕 Departure: ${selectedTripData.depart}
-		🚏 Pickup: ${selectedPickupData?.address || selectedPickupData?.name || 'Not specified'}
-		🎯 Destination: ${destination?.address || destination?.name || 'Not specified'}
-		🚗 Vehicle: ${selectedCarData.number} (${selectedCarData.type})
-		👨‍✈️ Driver: ${selectedDriverData.name}
-
-		Please be ready 15 minutes before departure time. Show this message to board the vehicle.
-
-		Thank you! 🙏`;
-
-			const driverMsg = `New Assignment! 🚗
-
-		Trip: ${selectedTripData.name}
-		Date: ${selectedTripData.date}
-		Departure: ${selectedTripData.depart}
-
-		👤 Passenger: ${selectedGuestData.name} (${selectedGuestData.phone})
-		🚏 Pickup: ${selectedPickupData?.address || selectedPickupData?.name || 'Not specified'}
-		🎯 Destination: ${destination?.address || destination?.name || 'Not specified'}
-		🚗 Vehicle: ${selectedCarData.number} (${selectedCarData.type})
-
-		Please arrive at pickup location 30 minutes early.
-
-		Safe travels! 🛣️`;
-
-			setGuestMessage(guestMsg);
-			setDriverMessage(driverMsg);
-		}
-	}, [selectedGuestData, selectedTripData, selectedPickupData, selectedDriverData, selectedCarData, destination]);
+	}, [selectedGuestData, selectedTripData, selectedPickup, selectedDriverData, selectedCarData, destination]);
 
 	const handleCompleteBooking = () => {
-		if (!selectedGuest || !selectedTrip || !selectedPickup || !destination || !assignedDriver || (!assignedCar && !assignedBus)) {
+		if (!selectedGuest || !selectedTrip || !selectedPickup || !destination || !assignedDriver || !assignedCar) {
 			return;
 		}
 
@@ -217,13 +161,13 @@ Safe travels! 🛣️`;
 				phone: selectedDriverData?.phone || ''
 			},
 			vehicle: {
-				number: (selectedCarData?.number || selectedBusData?.number || ''),
-				type: (selectedCarData?.type || selectedBusData?.type || '')
+				number: selectedCarData?.number || '',
+				type: selectedCarData?.type || ''
 			},
 			pickup: {
-				label: selectedPickupData?.name || selectedPickupData?.address || 'Unknown pickup'
+				label: selectedPickup?.name || ''
 			},
-			destination: destination?.name || destination?.address || 'Unknown destination'
+			destination
 		};
 
 		setTripConfirmationData(tripData);
@@ -231,44 +175,43 @@ Safe travels! 🛣️`;
 	};
 
 	const handleConfirmTrip = async () => {
-		if (!selectedGuest || !selectedTrip || !selectedPickup || !destination || !assignedDriver || (!assignedCar && !assignedBus)) {
+		if (!selectedGuest || !selectedTrip || !selectedPickup || !destination || !assignedDriver || !assignedCar) {
 			return;
 		}
 
-		// Create pickup location if it doesn't exist
-		let pickupId: string;
-		const existingPickup = pickups.find(p => 
-			p.label.toLowerCase() === selectedPickup.name.toLowerCase() ||
-			p.label.toLowerCase() === selectedPickup.address.toLowerCase()
-		);
-		
-		if (existingPickup) {
-			pickupId = existingPickup.id;
-		} else {
-			const newPickup = await addPickup({
-				label: selectedPickup.name || selectedPickup.address,
-				mapUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedPickup.address)}`
+		try {
+			// First, create or find pickup
+			const pickupResponse = await apiClient.pickups.create({
+				label: selectedPickup.name,
+				mapUrl: `https://maps.google.com/?q=${selectedPickup.lat},${selectedPickup.lng}`
 			});
-			pickupId = newPickup.id;
+
+			if (!pickupResponse.success || !pickupResponse.data) {
+				console.error('Failed to create pickup');
+				return;
+			}
+
+			const pickupId = pickupResponse.data.id;
+
+			// Create booking with proper pickup ID
+			createBooking({
+				guestId: selectedGuest,
+				tripId: selectedTrip,
+				carId: assignedCar,
+				pickupId: pickupId,
+				status: 'confirmed'
+			});
+
+			// Update guest with assignment
+			updateGuest(selectedGuest, {
+				assignedCarId: assignedCar,
+				pickupId: pickupId,
+				status: 'confirmed'
+			});
+		} catch (error) {
+			console.error('Error in handleConfirmTrip:', error);
+			return;
 		}
-
-		// Create booking
-		createBooking({
-			guestId: selectedGuest,
-			tripId: selectedTrip,
-			busId: assignedBus || undefined,
-			carId: assignedCar || undefined,
-			pickupId: pickupId,
-			status: 'confirmed'
-		});
-
-		// Update guest with assignment
-		updateGuest(selectedGuest, {
-			assignedBusId: assignedBus || undefined,
-			assignedCarId: assignedCar || undefined,
-			pickupId: pickupId,
-			status: 'confirmed'
-		});
 
 		// Update driver status
 		updateDriver(assignedDriver, {
@@ -276,20 +219,12 @@ Safe travels! 🛣️`;
 			available: false
 		});
 
-		// Update vehicle status
-		if (assignedCar && updateCar) {
-			updateCar(assignedCar, {
-				status: 'in_use',
-				available: false,
-				driverId: assignedDriver
-			});
-		} else if (assignedBus) {
-			updateBus(assignedBus, {
-				status: 'in_use',
-				available: false,
-				driverId: assignedDriver
-			});
-		}
+		// Update car status
+		updateCar(assignedCar, {
+			status: 'in_use',
+			available: false,
+			driverId: assignedDriver
+		});
 
 		// Send notifications
 		addNotification({
@@ -298,6 +233,34 @@ Safe travels! 🛣️`;
 			type: 'trip_assignment',
 			status: 'pending'
 		});
+
+		// Store messages in database
+		if (guestMessage && selectedGuest) {
+			try {
+				await apiClient.messages.create({
+					guestId: selectedGuest,
+					content: guestMessage,
+					sentById: 'system' // You might want to use actual user ID
+				});
+				console.log('Guest message stored successfully');
+			} catch (error) {
+				console.error('Failed to store guest message:', error);
+			}
+		}
+
+		if (driverMessage && assignedDriver) {
+			try {
+				// Store driver message properly linked to the driver
+				await apiClient.messages.create({
+					driverId: assignedDriver,
+					content: driverMessage,
+					sentById: 'system'
+				});
+				console.log('Driver message stored successfully');
+			} catch (error) {
+				console.error('Failed to store driver message:', error);
+			}
+		}
 
 		setShowConfirmation(false);
 		setBookingComplete(true);
@@ -316,7 +279,6 @@ Safe travels! 🛣️`;
 		setDestination(null);
 		setAssignedDriver('');
 		setAssignedBus('');
-		setAssignedCar('');
 		setGuestMessage('');
 		setDriverMessage('');
 		setBookingComplete(false);
@@ -331,16 +293,16 @@ Safe travels! 🛣️`;
 		setModals(prev => ({ ...prev, [type]: false }));
 	};
 
-	const handleAddGuest = async () => {
+	const handleAddGuest = () => {
 		if (!newGuest.name || !newGuest.phone) return;
-		const guest = await addGuest({
+		const guest = addGuest({
 			name: newGuest.name,
 			phone: newGuest.phone,
 			lang: newGuest.lang,
 			status: 'new'
 		});
-		if (guest) setSelectedGuest(guest.id);
-		setNewGuest({ name: '', phone: '', lang: 'en', userType: 'customer' });
+		setSelectedGuest(guest.id);
+		setNewGuest({ name: '', phone: '', lang: 'en' });
 		closeModal('guest');
 	};
 
@@ -385,30 +347,17 @@ Safe travels! 🛣️`;
 
 	const handleAddVehicle = () => {
 		if (!newVehicle.number) return;
-		// Create both a car and a fallback bus for flexibility
-		if (addCar) {
-			addCar({
-				type: 'Sedan',
-				seats: 5,
-				number: newVehicle.number,
-				available: true,
-				status: 'available',
-				location: newVehicle.location
-			});
-		} else {
-			addBus({
-				type: newVehicle.type,
-				seats: newVehicle.seats,
-				number: newVehicle.number,
-				available: true,
-				status: 'available',
-				location: newVehicle.location
-			});
-		}
+		addBus({
+			type: newVehicle.type,
+			seats: newVehicle.seats,
+			number: newVehicle.number,
+			available: true,
+			status: 'available',
+			location: newVehicle.location
+		});
 		setNewVehicle({ type: '50 Seater', seats: 50, number: '', location: '' });
 		closeModal('vehicle');
 	};
-
 
 	if (bookingComplete) {
 		return (
@@ -449,7 +398,7 @@ Safe travels! 🛣️`;
 											variant="contained" 
 											startIcon={<WhatsAppIcon />}
 											fullWidth
-											onClick={() => sendWhatsAppMessage(selectedGuestData?.phone || '', guestMessage)}
+											onClick={() => sendWhatsAppMessage(selectedGuestData?.phone || '', guestMessage, selectedGuest, undefined)}
 											sx={{ 
 												background: '#25D366',
 												'&:hover': { background: '#22C55E' }
@@ -461,7 +410,7 @@ Safe travels! 🛣️`;
 											variant="outlined" 
 											startIcon={<SmsIcon />}
 											fullWidth
-											onClick={() => sendSMSMessage(selectedGuestData?.phone || '', guestMessage)}
+											onClick={() => sendSMSMessage(selectedGuestData?.phone || '', guestMessage, selectedGuest, undefined)}
 										>
 											Send SMS
 										</Button>
@@ -491,7 +440,7 @@ Safe travels! 🛣️`;
 											variant="contained" 
 											startIcon={<WhatsAppIcon />}
 											fullWidth
-											onClick={() => sendWhatsAppMessage(selectedDriverData?.phone || '', driverMessage)}
+											onClick={() => sendWhatsAppMessage(selectedDriverData?.phone || '', driverMessage, undefined, assignedDriver)}
 											sx={{ 
 												background: '#25D366',
 												'&:hover': { background: '#22C55E' }
@@ -503,7 +452,7 @@ Safe travels! 🛣️`;
 											variant="outlined" 
 											startIcon={<SmsIcon />}
 											fullWidth
-											onClick={() => sendSMSMessage(selectedDriverData?.phone || '', driverMessage)}
+											onClick={() => sendSMSMessage(selectedDriverData?.phone || '', driverMessage, undefined, assignedDriver)}
 										>
 											Send SMS
 										</Button>
@@ -573,20 +522,12 @@ Safe travels! 🛣️`;
 										label="Choose Guest"
 										value={selectedGuest}
 										onChange={(e) => setSelectedGuest(e.target.value)}
-										disabled={loading}
-										helperText={loading ? "Loading guests..." : `${guests.length} guests available`}
 									>
-										{guests.length === 0 ? (
-											<MenuItem disabled>
-												{loading ? "Loading guests..." : "No guests available"}
+										{guests.map((guest) => (
+											<MenuItem key={guest.id} value={guest.id}>
+												{guest.name} - {guest.phone} ({guest.lang})
 											</MenuItem>
-										) : (
-											guests.map((guest) => (
-												<MenuItem key={guest.id} value={guest.id}>
-													{guest.name} - {guest.phone} ({guest.lang})
-												</MenuItem>
-											))
-										)}
+										))}
 									</TextField>
 								</Box>
 
@@ -614,20 +555,12 @@ Safe travels! 🛣️`;
 												label="Choose Trip"
 												value={selectedTrip}
 												onChange={(e) => setSelectedTrip(e.target.value)}
-												disabled={loading}
-												helperText={loading ? "Loading trips..." : `${trips.length} trips available`}
 											>
-												{trips.length === 0 ? (
-													<MenuItem disabled>
-														{loading ? "Loading trips..." : "No trips available"}
+												{trips.map((trip) => (
+													<MenuItem key={trip.id} value={trip.id}>
+														{trip.name} - {trip.date} at {trip.depart}
 													</MenuItem>
-												) : (
-													trips.map((trip) => (
-														<MenuItem key={trip.id} value={trip.id}>
-															{trip.name} - {new Date(trip.date).toLocaleDateString()} at {new Date(trip.depart).toLocaleTimeString()}
-														</MenuItem>
-													))
-												)}
+												))}
 											</TextField>
 										</Box>
 									</>
@@ -637,33 +570,27 @@ Safe travels! 🛣️`;
 									<>
 										{/* Step 3: Select Pickup */}
 										<Box>
-											<Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>
-												3. Pickup Location
+											<Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600 }}>
+												3. Pickup Point
 											</Typography>
 											<LocationAutocomplete
 												label="Pickup Location"
-												placeholder="Search for pickup location... (e.g. Dubai Marina)"
 												value={selectedPickup}
 												onChange={setSelectedPickup}
-												helperText="Start typing to see address suggestions"
+												placeholder="Search for pickup location..."
 											/>
 										</Box>
-									</>
-								)}
 
-								{selectedPickup && (
-									<>
 										{/* Step 4: Destination */}
 										<Box>
-											<Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>
-												4. Drop Location
+											<Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600 }}>
+												4. Destination
 											</Typography>
 											<LocationAutocomplete
-												label="Drop Location / Destination"
-												placeholder="Search for destination... (e.g. Dubai Mall)"
+												label="Destination"
 												value={destination}
 												onChange={setDestination}
-												helperText="Start typing to see address suggestions"
+												placeholder="Search for destination..."
 											/>
 										</Box>
 									</>
@@ -694,16 +621,57 @@ Safe travels! 🛣️`;
 												</Button>
 											</Stack>
 										</Stack>
-										{assignedDriver && (assignedBus || assignedCar) ? (
+										{assignedDriver && assignedCar ? (
 											<Stack spacing={2}>
 												<Alert severity="success">
 													✅ Driver and vehicle automatically assigned based on availability and compatibility!
 												</Alert>
 												<Paper sx={{ p: 2, bgcolor: '#f0f9ff', border: '1px solid #0ea5e9' }}>
-													<Stack spacing={1}>
-														<Typography><strong>Driver:</strong> {selectedDriverData?.name} (Rating: ⭐ {selectedDriverData?.rating})</Typography>
-														<Typography><strong>Vehicle:</strong> {selectedCarData ? `${selectedCarData.number} - ${selectedCarData.type}` : selectedBusData ? `Bus #${selectedBusData.number} - ${selectedBusData.type}` : ''}</Typography>
-														<Typography><strong>Driver Location:</strong> {selectedDriverData?.currentLocation}</Typography>
+													<Stack spacing={2}>
+														<Stack spacing={1}>
+															<Stack direction="row" alignItems="center" justifyContent="space-between">
+																<Typography><strong>Driver:</strong> {selectedDriverData?.name} (Rating: ⭐ {selectedDriverData?.rating})</Typography>
+																<Button 
+																	size="small" 
+																	variant="outlined" 
+																	onClick={() => {
+																		const availableAlternatives = availableDrivers.filter(d => d.id !== assignedDriver);
+																		if (availableAlternatives.length > 0) {
+																			const nextDriver = availableAlternatives[0];
+																			setAssignedDriver(nextDriver.id);
+																		}
+																	}}
+																	disabled={availableDrivers.filter(d => d.id !== assignedDriver).length === 0}
+																	sx={{ minWidth: 'auto', px: 1 }}
+																>
+																	🔄 Change
+																</Button>
+															</Stack>
+															<Stack direction="row" alignItems="center" justifyContent="space-between">
+																<Typography><strong>Vehicle:</strong> Car #{selectedCarData?.number} - {selectedCarData?.type}</Typography>
+																<Button 
+																	size="small" 
+																	variant="outlined" 
+																	onClick={() => {
+																		const availableAlternatives = availableCars.filter(c => c.id !== assignedCar);
+																		if (availableAlternatives.length > 0) {
+																			const nextCar = availableAlternatives[0];
+																			setAssignedCar(nextCar.id);
+																		}
+																	}}
+																	disabled={availableCars.filter(c => c.id !== assignedCar).length === 0}
+																	sx={{ minWidth: 'auto', px: 1 }}
+																>
+																	🔄 Change
+																</Button>
+															</Stack>
+															<Typography><strong>Driver Location:</strong> {selectedDriverData?.currentLocation}</Typography>
+														</Stack>
+														{(availableDrivers.length > 1 || availableCars.length > 1) && (
+															<Alert severity="info" sx={{ fontSize: '0.85rem' }}>
+																💡 Click "Change" to cycle through available alternatives
+															</Alert>
+														)}
 													</Stack>
 												</Paper>
 											</Stack>
@@ -724,20 +692,37 @@ Safe travels! 🛣️`;
 					</Card>
 
 					{/* Full-width Map Section */}
-					{selectedPickupData && destination && (
+					{selectedPickup && destination && (
 						<Card sx={{ mt: 3 }}>
 							<CardContent>
 								<Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
 									🗺️ Route Visualization
 								</Typography>
-								<RealGoogleMap 
-									pickup={{
-										name: selectedPickupData.name,
-										address: selectedPickupData.address
-									}}
-									destination={destination}
-									height={260}
-								/>
+								<Box sx={{ 
+									height: 350,
+									border: '2px dashed #e5e7eb',
+									borderRadius: 2,
+									display: 'flex',
+									flexDirection: 'column',
+									alignItems: 'center',
+									justifyContent: 'center',
+									backgroundColor: '#f8fafc',
+									p: 3
+								}}>
+									<PlaceIcon sx={{ fontSize: 48, color: '#6366f1', mb: 2 }} />
+									<Typography variant="h6" color="#374151" sx={{ mb: 1, textAlign: 'center' }}>
+										📍 Google Places API Integration
+									</Typography>
+									<Typography variant="body2" color="#6b7280" sx={{ textAlign: 'center', mb: 2 }}>
+										Route: {selectedPickup.name} → {destination.name}
+									</Typography>
+									<Chip 
+										label="Google Places API Ready" 
+										color="primary" 
+										size="small"
+										sx={{ fontWeight: 600 }}
+									/>
+								</Box>
 							</CardContent>
 						</Card>
 					)}
@@ -779,11 +764,11 @@ Safe travels! 🛣️`;
 								</Box>
 							)}
 
-							{selectedPickupData && (
+							{selectedPickup && (
 								<Box sx={{ mb: 2 }}>
 									<Typography variant="subtitle2" color="text.secondary">Pickup</Typography>
 									<Typography variant="body1" sx={{ fontWeight: 600 }}>
-										{selectedPickupData.name}
+										{selectedPickup.name}
 									</Typography>
 								</Box>
 							)}
@@ -792,7 +777,7 @@ Safe travels! 🛣️`;
 								<Box sx={{ mb: 2 }}>
 									<Typography variant="subtitle2" color="text.secondary">Destination</Typography>
 									<Typography variant="body1" sx={{ fontWeight: 600 }}>
-										{destination?.name || destination?.address || 'Unknown destination'}
+										{destination.name}
 									</Typography>
 								</Box>
 							)}
@@ -800,19 +785,32 @@ Safe travels! 🛣️`;
 							<Divider sx={{ my: 2 }} />
 
 							{/* Map Section */}
-							{(selectedPickupData || destination) && (
+							{(selectedPickup || destination) && (
 								<Box sx={{ mb: 2 }}>
 									<Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
 										Route Preview
 									</Typography>
-									<RealGoogleMap 
-										pickup={selectedPickupData ? {
-											name: selectedPickupData.name,
-											address: selectedPickupData.address
-										} : undefined}
-										destination={destination || undefined}
-										height={160}
-									/>
+									<Box sx={{ 
+										height: 200,
+										border: '2px dashed #d1d5db',
+										borderRadius: 2,
+										display: 'flex',
+										flexDirection: 'column',
+										alignItems: 'center',
+										justifyContent: 'center',
+										backgroundColor: '#f9fafb',
+										p: 2
+									}}>
+										<LocationOnIcon sx={{ fontSize: 32, color: '#059669', mb: 1 }} />
+										<Typography variant="body2" color="#374151" sx={{ fontWeight: 600, mb: 1 }}>
+											Google Places Ready
+										</Typography>
+										{selectedPickup && destination && (
+											<Typography variant="caption" color="#6b7280" sx={{ textAlign: 'center' }}>
+												{selectedPickup.name} → {destination.name}
+											</Typography>
+										)}
+									</Box>
 								</Box>
 							)}
 
@@ -822,7 +820,7 @@ Safe travels! 🛣️`;
 								size="large"
 								startIcon={<SendIcon />}
 								onClick={handleCompleteBooking}
-								disabled={!selectedGuest || !selectedTrip || !selectedPickup || !destination || !assignedDriver || (!assignedCar && !assignedBus)}
+								disabled={!selectedGuest || !selectedTrip || !selectedPickup || !destination || !assignedDriver || !assignedCar}
 								sx={{
 									py: 1.5,
 									background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -1088,7 +1086,7 @@ Safe travels! 🛣️`;
 							fullWidth
 							value={newVehicle.number}
 							onChange={(number) => setNewVehicle(prev => ({ ...prev, number }))}
-							label="Car Number"
+							label="Bus Number"
 							placeholder="12345"
 						/>
 						<Stack direction="row" spacing={2}>
@@ -1099,9 +1097,9 @@ Safe travels! 🛣️`;
 								value={newVehicle.type}
 								onChange={(e) => setNewVehicle(prev => ({ ...prev, type: e.target.value }))}
 							>
-								<MenuItem value="Sedan">Sedan</MenuItem>
-								<MenuItem value="SUV">SUV</MenuItem>
-								<MenuItem value="Luxury">Luxury</MenuItem>
+								<MenuItem value="50 Seater">50 Seater</MenuItem>
+								<MenuItem value="33 Seater">33 Seater</MenuItem>
+								<MenuItem value="25 Seater">25 Seater</MenuItem>
 							</TextField>
 							<TextField
 								fullWidth
@@ -1116,7 +1114,7 @@ Safe travels! 🛣️`;
 							label="Current Location"
 							value={newVehicle.location}
 							onChange={(e) => setNewVehicle(prev => ({ ...prev, location: e.target.value }))}
-							placeholder="e.g. Dubai Marina"
+							placeholder="e.g. Al Barsha Depot"
 						/>
 					</Stack>
 				</DialogContent>
@@ -1174,13 +1172,33 @@ Safe travels! 🛣️`;
 								<Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
 									Location Preview
 								</Typography>
-								<RealGoogleMap 
-									pickup={{
-										name: newPickup.label,
-										address: newPickup.label
-									}}
-									height={180}
-								/>
+								<Box sx={{ 
+									height: 180,
+									border: '2px dashed #d1d5db',
+									borderRadius: 2,
+									display: 'flex',
+									flexDirection: 'column',
+									alignItems: 'center',
+									justifyContent: 'center',
+									backgroundColor: '#f0f9ff',
+									p: 2
+								}}>
+									<PlaceIcon sx={{ fontSize: 28, color: '#0284c7', mb: 1 }} />
+									<Typography variant="body2" color="#374151" sx={{ fontWeight: 600, mb: 1 }}>
+										Location Preview
+									</Typography>
+									{newPickup.label && (
+										<Typography variant="caption" color="#6b7280" sx={{ textAlign: 'center' }}>
+											{newPickup.label}
+										</Typography>
+									)}
+									<Chip 
+										label="Google Places API" 
+										size="small" 
+										color="info"
+										sx={{ mt: 1, fontSize: '0.7rem' }}
+									/>
+								</Box>
 							</Box>
 						)}
 					</Stack>
@@ -1191,8 +1209,7 @@ Safe travels! 🛣️`;
 						variant="contained" 
 						onClick={() => {
 							if (!newPickup.label) return;
-							const added = addPickup({ label: newPickup.label, mapUrl: newPickup.mapUrl });
-							setSelectedPickup(added.id);
+							// Add to pickups array (would normally call store function)
 							closeModal('pickup');
 							setNewPickup({ label: '', mapUrl: '' });
 						}}
@@ -1218,7 +1235,6 @@ Safe travels! 🛣️`;
 				onClose={() => closeModal('contacts')}
 				onSelectContact={handleSelectContact}
 			/>
-
 		</Stack>
 	);
 };

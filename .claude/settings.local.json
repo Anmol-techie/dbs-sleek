@@ -12,7 +12,20 @@
       "Bash(node:*)",
       "Bash(lsof:*)",
       "Bash(kill:*)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(rg:*)",
+      "Bash(python:*)",
+      "Bash(grep:*)",
+      "Bash(pip install:*)",
+      "Bash(cat:*)",
+      "Bash(docker logs:*)",
+      "WebFetch(domain:github.com)",
+      "Bash(chmod:*)",
+      "Bash(/Users/apple/Desktop/dbs-sleek/configure_aws.sh)",
+      "Bash(./setup_real_proxies.sh:*)",
+      "Bash(networksetup:*)",
+      "Bash(CONCURRENCY=5 RPS=20 python z_trigger_challenges.py)"
     ],
     "deny": [],
     "ask": []

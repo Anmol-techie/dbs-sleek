@@ -3,7 +3,6 @@ import { Route, Routes, Navigate } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import SignIn from './pages/SignIn';
 import Dashboard from './pages/Dashboard';
-import TripBuilder from './pages/TripBuilder';
 import Guests from './pages/Guests';
 import AssignmentBoard from './pages/AssignmentBoard';
 import Templates from './pages/Templates';
@@ -27,14 +26,6 @@ const App: React.FC = () => {
 				element={
 					<MainLayout>
 						<Dashboard />
-					</MainLayout>
-				}
-			/>
-			<Route
-				path="/trips"
-				element={
-					<MainLayout>
-						<TripBuilder />
 					</MainLayout>
 				}
 			/>

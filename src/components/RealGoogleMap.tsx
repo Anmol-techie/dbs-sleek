@@ -13,11 +13,9 @@ interface Location {
 	lng?: number;
 }
 
-type DestinationProp = string | Location | undefined;
-
 interface RealGoogleMapProps {
 	pickup?: Location;
-	destination?: DestinationProp;
+	destination?: string;
 	height?: number | string;
 	currentLocation?: boolean;
 	onLocationSelect?: (pickup?: Location, destination?: Location) => void;
@@ -37,18 +35,6 @@ const RealGoogleMap: React.FC<RealGoogleMapProps> = ({
 	currentLocation = true,
 	onLocationSelect
 }) => {
-	const coerceToLocation = (dest: DestinationProp): Location | null => {
-		if (!dest) return null;
-		if (typeof dest === 'string') {
-			return { name: dest, address: dest, lat: 25.2048, lng: 55.2708 };
-		}
-		return {
-			name: dest.name,
-			address: dest.address,
-			lat: dest.lat ?? 25.2048,
-			lng: dest.lng ?? 55.2708,
-		};
-	};
 	const [showFullScreen, setShowFullScreen] = useState(false);
 	const [selectedPickup, setSelectedPickup] = useState<LocationData | null>(
 		pickup && pickup.lat && pickup.lng 
@@ -56,27 +42,10 @@ const RealGoogleMap: React.FC<RealGoogleMapProps> = ({
 			: null
 	);
 	const [selectedDestination, setSelectedDestination] = useState<LocationData | null>(
-		coerceToLocation(destination) as LocationData | null
+		destination 
+			? { name: destination, address: destination, lat: 25.2048, lng: 55.2708 } // Default coords if not provided
+			: null
 	);
-
-	// Keep internal state in sync when parent updates pickup/destination
-	React.useEffect(() => {
-		if (pickup && pickup.lat && pickup.lng) {
-			setSelectedPickup({ name: pickup.name, address: pickup.address, lat: pickup.lat, lng: pickup.lng });
-		}
-	}, [pickup?.name, pickup?.address, pickup?.lat, pickup?.lng]);
-
-	React.useEffect(() => {
-		const coerced = coerceToLocation(destination);
-		if (coerced) {
-			setSelectedDestination({ name: coerced.name, address: coerced.address, lat: coerced.lat!, lng: coerced.lng! });
-		}
-	}, [
-		(typeof destination === 'string' ? destination : (destination as Location | undefined)?.name),
-		(typeof destination === 'string' ? destination : (destination as Location | undefined)?.address),
-		(typeof destination === 'string' ? undefined : (destination as Location | undefined)?.lat),
-		(typeof destination === 'string' ? undefined : (destination as Location | undefined)?.lng),
-	]);
 
 	const handleLocationSelect = (pickup?: LocationData, destination?: LocationData) => {
 		if (pickup) setSelectedPickup(pickup);
