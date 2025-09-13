@@ -5,14 +5,20 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
 	plugins: [react()],
 	server: {
-		port: 5173,
+		port: 5177,
 		host: '0.0.0.0',
-		open: true,
-		allowedHosts: ['00ad125499b4.ngrok-free.app'],
+		open: false,
+		strictPort: true,
 		https: false,
 		cors: true,
-		// Removed restrictive CORS headers that block Google Maps API
+		watch: {
+			usePolling: true // For Docker compatibility
+		}
 	},
+	preview: {
+		port: 5177,
+		host: '0.0.0.0'
+	}
 });
 
 

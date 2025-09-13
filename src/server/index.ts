@@ -4,11 +4,13 @@ import path from 'path';
 import { prisma } from '../lib/prisma.js';
 
 const app = express();
-const PORT = process.env.PORT || 3010;
+const PORT = process.env.PORT || 3008;
 
 // Middleware
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175', 'http://localhost:5176'],
+  origin: process.env.NODE_ENV === 'production'
+    ? ['http://localhost:5177', 'http://0.0.0.0:5177', '*'] // Allow all in production for now
+    : ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175', 'http://localhost:5176', 'http://localhost:5177'],
   credentials: true
 }));
 app.use(express.json());

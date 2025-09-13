@@ -25,7 +25,10 @@
       "Bash(/Users/apple/Desktop/dbs-sleek/configure_aws.sh)",
       "Bash(./setup_real_proxies.sh:*)",
       "Bash(networksetup:*)",
-      "Bash(CONCURRENCY=5 RPS=20 python z_trigger_challenges.py)"
+      "Bash(CONCURRENCY=5 RPS=20 python z_trigger_challenges.py)",
+      "Bash(docker-compose exec app ls:*)",
+      "Bash(docker-compose:*)",
+      "Bash(docker-compose up:*)"
     ],
     "deny": [],
     "ask": []

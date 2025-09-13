@@ -1,5 +1,5 @@
 // API client for frontend-backend communication
-const API_BASE = 'http://localhost:3010/api';
+const API_BASE = 'http://localhost:3008/api';
 
 export interface ApiResponse<T> {
   success: boolean;

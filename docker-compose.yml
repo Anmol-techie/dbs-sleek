@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: dbs-postgres
+    environment:
+      POSTGRES_USER: dbsuser
+      POSTGRES_PASSWORD: dbspassword
+      POSTGRES_DB: dbsleek
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"  # Map to 5434 on host to avoid conflict
+    networks:
+      - dbs-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbsuser -d dbsleek"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: dbs-app
+    ports:
+      - "5177:5177"  # Frontend
+      - "3008:3008"  # Backend API
+    environment:
+      DATABASE_URL: postgresql://dbsuser:dbspassword@postgres:5432/dbsleek
+      NODE_ENV: production
+      PORT: 3008
+      VITE_PORT: 5177
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - dbs-network
+    volumes:
+      - ./uploads:/app/uploads  # For any file uploads
+    restart: unless-stopped
+
+networks:
+  dbs-network:
+    driver: bridge
+
+volumes:
+  postgres_data:

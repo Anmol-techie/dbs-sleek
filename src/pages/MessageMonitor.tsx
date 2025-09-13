@@ -19,7 +19,7 @@ const MessageMonitor: React.FC = () => {
 
 	const fetchMessages = async () => {
 		try {
-			const response = await fetch('http://localhost:3010/api/messages');
+			const response = await fetch('http://localhost:3008/api/messages');
 			if (response.ok) {
 				const data = await response.json();
 				setMessages(data);

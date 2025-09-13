@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "concurrently \"npm run api\" \"npm run frontend\"",
-    "frontend": "vite --host --port 5175",
+    "frontend": "vite --host --port 5177",
     "api": "tsx src/server/index.ts",
     "build": "prisma generate && vite build",
     "start": "node dist/server/index.js",
